@@ -74,16 +74,13 @@ fn pseudo_value(value: &str) -> String {
     while let Some(start) = rest.find('{') {
         let (plain, placeholder) = rest.split_at(start);
         out.push_str(&accent(plain));
-        match placeholder.find('}') {
-            Some(end) => {
-                let (placeable, after) = placeholder.split_at(end + 1);
-                out.push_str(placeable);
-                rest = after;
-            }
-            None => {
-                out.push_str(&accent(placeholder));
-                rest = "";
-            }
+        if let Some(end) = placeholder.find('}') {
+            let (placeable, after) = placeholder.split_at(end + 1);
+            out.push_str(placeable);
+            rest = after;
+        } else {
+            out.push_str(&accent(placeholder));
+            rest = "";
         }
     }
     out.push_str(&accent(rest));

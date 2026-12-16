@@ -192,8 +192,8 @@ fn pseudo_locale_help_contains_no_english_clap_text() {
     ])
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!("qaa"), &catalogues);
-    let mut localized = crate::cli::run::localized_command(localizer.as_ref());
-    let help = localized.render_help().to_string();
+    let mut command = crate::cli::run::localized_command(localizer.as_ref());
+    let help = command.render_help().to_string();
     for token in ["Usage:", "Options:", "Commands:", "Print help"] {
         assert!(
             !help.contains(token),

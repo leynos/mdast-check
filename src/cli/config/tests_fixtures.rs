@@ -34,9 +34,9 @@ pub(super) fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
 
 /// Parses an argument vector into `ValidateArgs`.
 pub(super) fn parse_args(argv: Vec<String>) -> ValidateArgs {
-    let cli = Cli::try_parse_from(argv).expect("the arguments parse");
-    let Command::Validate(args) = cli.command;
-    args
+    let parsed = Cli::try_parse_from(argv).expect("the arguments parse");
+    let Command::Validate(validate_args) = parsed.command;
+    validate_args
 }
 
 /// Builds the argument vector for one key's flag.
@@ -342,7 +342,8 @@ fn schema_with_a_comma_is_accepted() {
     let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_SCHEMA", "a,b.json");
     let layer = super::env::layer(&env).expect("a comma is not a separator");
     assert_eq!(
-        layer["schema"], "a,b.json",
+        layer.get("schema").and_then(|value| value.as_str()),
+        Some("a,b.json"),
         "the direct scan must not split on commas"
     );
 }

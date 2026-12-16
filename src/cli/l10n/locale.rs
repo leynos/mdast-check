@@ -77,18 +77,18 @@ fn effective_locale(env: &dyn EnvSource) -> Option<String> {
 fn candidates(env: &dyn EnvSource, effective: Option<&str>) -> Vec<String> {
     let mut candidates = Vec::new();
     let c_locale = effective.is_some_and(is_c_locale);
-    if !c_locale && let Some(language) = env.get("LANGUAGE") {
-        if let Some(language) = language.to_str() {
+    if !c_locale && let Some(language_value) = env.get("LANGUAGE") {
+        if let Some(language_text) = language_value.to_str() {
             candidates.extend(
-                language
+                language_text
                     .split(':')
                     .filter(|entry| !entry.is_empty())
                     .map(str::to_owned),
             );
         }
     }
-    if let Some(effective) = effective {
-        candidates.push(effective.to_owned());
+    if let Some(effective_text) = effective {
+        candidates.push(effective_text.to_owned());
     }
     candidates
 }
@@ -171,8 +171,8 @@ mod tests {
         ) {
             let mut env = MapEnv::new();
             for (name, value) in [("LC_ALL", lc_all), ("LC_MESSAGES", lc_messages), ("LANG", lang), ("LANGUAGE", language)] {
-                if let Some(value) = value {
-                    env.insert(name, value);
+                if let Some(text) = value {
+                    env.insert(name, text);
                 }
             }
             let catalogues = Catalogues::shipped();

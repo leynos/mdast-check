@@ -235,9 +235,9 @@ impl Resolved {
         document: Option<&str>,
     ) -> Result<Self, InvocationError> {
         let schema = merged.schema.ok_or_else(InvocationError::missing_schema)?;
-        let document = document.ok_or_else(InvocationError::missing_schema)?;
+        let document_arg = document.ok_or_else(InvocationError::missing_schema)?;
         let input = ValidationInput {
-            document: DocumentSource::from_argument(document),
+            document: DocumentSource::from_argument(document_arg),
             schema: Utf8PathBuf::from(schema),
             schema_format: merged
                 .schema_format

@@ -55,15 +55,15 @@ fn precedence_matches_oracle() {
             .format
             .clone()
             .unwrap_or_else(|| String::from("human"));
-        let file_pairs: Vec<(String, String)> = file_value
-            .map(|value| vec![(String::from("format"), value.to_owned())])
-            .unwrap_or_default();
-        let env_pairs: Vec<(String, String)> = env_value
-            .map(|value| vec![(String::from("format"), value.to_owned())])
-            .unwrap_or_default();
-        let cli_pairs: Vec<(String, String)> = cli_value
-            .map(|value| vec![(String::from("format"), value.to_owned())])
-            .unwrap_or_default();
+        let file_pairs: Vec<(String, String)> = file_value.map_or_else(Vec::new, |value| {
+            vec![(String::from("format"), value.to_owned())]
+        });
+        let env_pairs: Vec<(String, String)> = env_value.map_or_else(Vec::new, |value| {
+            vec![(String::from("format"), value.to_owned())]
+        });
+        let cli_pairs: Vec<(String, String)> = cli_value.map_or_else(Vec::new, |value| {
+            vec![(String::from("format"), value.to_owned())]
+        });
         assert_eq!(
             actual,
             oracle(&file_pairs, &env_pairs, &cli_pairs),
@@ -124,7 +124,7 @@ fn resolved_settings_are_typed() {
         "format must reach the report options"
     );
     assert_eq!(
-        resolved.report.max_errors.map(|count| count.get()),
+        resolved.report.max_errors.map(std::num::NonZeroUsize::get),
         Some(5),
         "max_errors must reach the report options"
     );

@@ -57,27 +57,27 @@ pub(crate) fn layers(
     config: Option<&str>,
     env: &dyn EnvSource,
 ) -> Result<Vec<FileLayer>, InvocationError> {
-    let Some(config) = config else {
+    let Some(config_path) = config else {
         return Ok(Vec::new());
     };
-    let path = absolute_config_path(config, env)?;
+    let path = absolute_config_path(config_path, env)?;
     let chain =
         load_config_file_as_chain(path.as_std_path()).map_err(|error| InvocationError::Config {
-            path: config.to_owned(),
+            path: config_path.to_owned(),
             message: file_error_message(&error),
             detail: Some(error.to_string()),
         })?;
-    let Some(chain) = chain else {
+    let Some(loaded_chain) = chain else {
         return Err(InvocationError::Config {
-            path: config.to_owned(),
+            path: config_path.to_owned(),
             message: MessageId::ConfigFileMissing,
             detail: None,
         });
     };
-    chain
+    loaded_chain
         .values
         .into_iter()
-        .map(|(value, path)| check_file(value, path))
+        .map(|(value, file_path)| check_file(value, file_path))
         .collect()
 }
 
@@ -124,9 +124,9 @@ fn check_file(value: Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationEr
     let table = root
         .cmds
         .and_then(|cmds| cmds.validate)
-        .map(|validate| validate.into_value())
-        .unwrap_or_default();
-    let rebased = rebase_schema(table, canonical_dir(&path));
+        .map_or_else(Map::new, StrictValidate::into_value);
+    let canonical = canonical_dir(&path);
+    let rebased = rebase_schema(table, &canonical);
     Ok(FileLayer {
         value: check_values(rebased, &path)?,
         path,
@@ -169,7 +169,7 @@ fn canonical_dir(path: &Utf8Path) -> Utf8PathBuf {
 /// assert_eq!(rebase_schema(absolute.clone(), camino::Utf8Path::new("/conf")), absolute);
 /// ```
 #[must_use]
-pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: Utf8PathBuf) -> Map<String, Value> {
+pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: &Utf8Path) -> Map<String, Value> {
     if let Some(Value::String(schema)) = value.get_mut("schema")
         && !Utf8Path::new(schema).is_absolute()
     {
@@ -233,10 +233,10 @@ fn check_schema_format(
         return Ok(());
     };
     match crate::cli::values::check_schema_format(format) {
-        crate::cli::values::ParsedValue::Ok(parsed) => {
+        crate::cli::values::ParsedValue::Ok(parsed_format) => {
             checked.insert(
                 "schema_format".to_owned(),
-                Value::String(parsed.as_str().to_owned()),
+                Value::String(parsed_format.as_str().to_owned()),
             );
             Ok(())
         }
@@ -256,10 +256,10 @@ fn check_format(
         return Ok(());
     };
     match crate::cli::values::check_format(format) {
-        crate::cli::values::ParsedValue::Ok(parsed) => {
+        crate::cli::values::ParsedValue::Ok(parsed_format) => {
             checked.insert(
                 "format".to_owned(),
-                Value::String(parsed.as_str().to_owned()),
+                Value::String(parsed_format.as_str().to_owned()),
             );
             Ok(())
         }
@@ -278,18 +278,20 @@ fn check_max_errors(
     let Some(max_errors) = parsed.max_errors else {
         return Ok(());
     };
-    match std::num::NonZeroUsize::new(max_errors) {
-        Some(count) => {
+    std::num::NonZeroUsize::new(max_errors).map_or_else(
+        || {
+            Err(value_error(
+                path,
+                "max_errors",
+                &max_errors.to_string(),
+                MessageId::ValueNotPositive,
+            ))
+        },
+        |count| {
             checked.insert("max_errors".to_owned(), Value::from(count.get()));
             Ok(())
-        }
-        None => Err(value_error(
-            path,
-            "max_errors",
-            &max_errors.to_string(),
-            MessageId::ValueNotPositive,
-        )),
-    }
+        },
+    )
 }
 
 /// Reports a file value that failed its check.

@@ -134,7 +134,7 @@ impl InvocationError {
             }
             Self::Config { path, detail, .. } => detail.as_ref().map_or_else(
                 || vec![("path", path.clone())],
-                |detail| vec![("path", path.clone()), ("detail", detail.clone())],
+                |detail_text| vec![("path", path.clone()), ("detail", detail_text.clone())],
             ),
             Self::ConfigUnknownKey { path, key } => {
                 vec![("path", path.clone()), ("key", key.clone())]

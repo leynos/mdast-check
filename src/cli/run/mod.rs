@@ -122,10 +122,12 @@ where
     let localizer = build_localizer(&language, context.catalogues);
 
     match parse(args, localizer.as_ref()) {
-        Ok(Parsed::Display { text }) => display(text, &mut *context.streams.stdout),
-        Ok(Parsed::Validate { args }) => validate_and_report(&args, context, localizer.as_ref()),
+        Ok(Parsed::Display { text }) => display(&text, &mut *context.streams.stdout),
+        Ok(Parsed::Validate {
+            args: validate_args,
+        }) => validate_and_report(&validate_args, context, localizer.as_ref()),
         Err(error) => {
-            let _ = write_diagnostic(&mut *context.streams.stderr, error, localizer.as_ref());
+            write_diagnostic(&mut *context.streams.stderr, &error, localizer.as_ref()).ok();
             RunOutcome::InvalidInvocation
         }
     }
@@ -155,9 +157,9 @@ where
     let command = localized_command(localizer);
     match ortho_config::parse_localized_command::<Cli, _, _>(command, args, localizer) {
         Ok((cli, _matches)) => {
-            let Command::Validate(args) = cli.command;
+            let Command::Validate(validate_args) = cli.command;
             Ok(Parsed::Validate {
-                args: Box::new(args),
+                args: Box::new(validate_args),
             })
         }
         Err(error) => display_request(error),
@@ -220,11 +222,11 @@ fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localize
 }
 
 /// Writes help or version, treating a failed write as an internal failure.
-fn display(text: String, stdout: &mut dyn Write) -> RunOutcome {
+fn display(text: &str, stdout: &mut dyn Write) -> RunOutcome {
     if stdout.write_all(text.as_bytes()).is_err() {
         return RunOutcome::InternalFailure;
     }
-    let _ = stdout.flush();
+    stdout.flush().ok();
     RunOutcome::Success
 }
 
@@ -241,7 +243,7 @@ fn validate_and_report(
     let resolved = match config::resolve(args, &sources) {
         Ok(resolved) => resolved,
         Err(error) => {
-            let _ = write_diagnostic(&mut *context.streams.stderr, error, localizer);
+            write_diagnostic(&mut *context.streams.stderr, &error, localizer).ok();
             return RunOutcome::InvalidInvocation;
         }
     };
@@ -273,8 +275,8 @@ fn report(
             "error: {}\n",
             render(localizer, MessageId::ValidationUnavailable)
         );
-        let _ = context.streams.stderr.write_all(text.as_bytes());
-        let _ = context.streams.stderr.flush();
+        context.streams.stderr.write_all(text.as_bytes()).ok();
+        context.streams.stderr.flush().ok();
     }
     outcome
 }
@@ -282,10 +284,10 @@ fn report(
 /// Writes one invocation error to standard error.
 fn write_diagnostic(
     stderr: &mut dyn Write,
-    error: InvocationError,
+    error: &InvocationError,
     localizer: &dyn ortho_config::Localizer,
 ) -> std::io::Result<()> {
-    let text = diagnostic(&error, localizer);
+    let text = diagnostic(error, localizer);
     stderr.write_all(text.as_bytes())?;
     stderr.flush()
 }
