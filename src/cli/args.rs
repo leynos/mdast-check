@@ -43,6 +43,7 @@ use clap::{Args, Parser, Subcommand};
     disable_help_subcommand = true,
     hide_possible_values = true
 )]
+/// The root command tree.
 pub struct Cli {
     /// The subcommand to run.
     #[command(subcommand)]
