@@ -10,9 +10,6 @@ use std::process::Output;
 
 use assert_cmd::Command;
 
-/// A test failure, as a message rather than a panic.
-type TestResult = Result<(), Box<dyn std::error::Error>>;
-
 /// Runs the binary with a clean environment in a temporary directory.
 fn run(root: &Path, arguments: &[&str]) -> Result<Output, Box<dyn std::error::Error>> {
     run_with_env(root, arguments, &[])
@@ -59,9 +56,9 @@ fn temp_dir() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
 
 /// `--help` exits 0 and lists the subcommand on standard output.
 #[test]
-fn help_lists_the_validate_flags() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &["--help"])?;
+fn help_lists_the_validate_flags() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), &["--help"]).expect("the binary runs");
     assert_eq!(code(&output), 0, "help exits 0");
     assert!(
         stdout(&output).contains("validate"),
@@ -73,14 +70,13 @@ fn help_lists_the_validate_flags() -> TestResult {
         "help must not write to stderr: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// `validate --help` lists every documented flag.
 #[test]
-fn validate_help_lists_every_flag() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &["validate", "--help"])?;
+fn validate_help_lists_every_flag() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), &["validate", "--help"]).expect("the binary runs");
     assert_eq!(code(&output), 0, "validate help exits 0");
     let text = stdout(&output);
     for flag in [
@@ -96,66 +92,62 @@ fn validate_help_lists_every_flag() -> TestResult {
         assert!(text.contains(flag), "help must list {flag}:\n{text}");
     }
     assert!(stderr(&output).is_empty(), "help must not write to stderr");
-    Ok(())
 }
 
 /// `--version` prints the package version and exits 0.
 #[test]
-fn version_prints_the_package_version() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &["--version"])?;
+fn version_prints_the_package_version() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), &["--version"]).expect("the binary runs");
     assert_eq!(code(&output), 0, "version exits 0");
     assert!(
         stdout(&output).contains(env!("CARGO_PKG_VERSION")),
         "version prints the package version: {}",
         stdout(&output)
     );
-    Ok(())
 }
 
 /// A bare invocation exits 2 and explains itself on standard error.
 #[test]
-fn missing_subcommand_exits_2() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &[])?;
+fn missing_subcommand_exits_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), &[]).expect("the binary runs");
     assert_eq!(code(&output), 2, "a bare run exits 2");
     assert!(stdout(&output).is_empty(), "a bare run writes no stdout");
     assert!(!stderr(&output).is_empty(), "a bare run explains itself");
-    Ok(())
 }
 
 /// An unknown flag exits 2 and names itself.
 #[test]
-fn unknown_flag_exits_2() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &["validate", "--colour"])?;
+fn unknown_flag_exits_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), &["validate", "--colour"]).expect("the binary runs");
     assert_eq!(code(&output), 2, "an unknown flag exits 2");
     assert!(
         stderr(&output).contains("--colour"),
         "standard error must name the argument: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// A missing `--schema` exits 2 and mentions the schema.
 #[test]
-fn missing_schema_exits_2() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run(dir.path(), &["validate", "--document", "article.md"])?;
+fn missing_schema_exits_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output =
+        run(dir.path(), &["validate", "--document", "article.md"]).expect("the binary runs");
     assert_eq!(code(&output), 2, "a missing schema exits 2");
     assert!(
         stderr(&output).contains("schema"),
         "standard error must mention the schema: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// A misspelt environment variable exits 2 and names the variable.
 #[test]
-fn misspelt_environment_variable_exits_2() -> TestResult {
-    let dir = temp_dir()?;
+fn misspelt_environment_variable_exits_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
     let output = run_with_env(
         dir.path(),
         &[
@@ -166,20 +158,20 @@ fn misspelt_environment_variable_exits_2() -> TestResult {
             "schema.json",
         ],
         &[("MDAST_CHECK_CMDS_VALIDATE_FAILFAST", "true")],
-    )?;
+    )
+    .expect("the binary runs");
     assert_eq!(code(&output), 2, "a misspelt variable exits 2");
     assert!(
         stderr(&output).contains("MDAST_CHECK_CMDS_VALIDATE_FAILFAST"),
         "standard error must name the variable: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// A missing configuration file exits 2 and names the file.
 #[test]
-fn missing_config_file_exits_2() -> TestResult {
-    let dir = temp_dir()?;
+fn missing_config_file_exits_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
     let output = run(
         dir.path(),
         &[
@@ -191,32 +183,33 @@ fn missing_config_file_exits_2() -> TestResult {
             "--config",
             "missing.toml",
         ],
-    )?;
+    )
+    .expect("the binary runs");
     assert_eq!(code(&output), 2, "a missing file exits 2");
     assert!(
         stderr(&output).contains("missing.toml"),
         "standard error must name the file: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// Ambient configuration is ignored: only `--config` reads a file.
 #[test]
-fn ambient_configuration_is_ignored() -> TestResult {
-    let dir = temp_dir()?;
+fn ambient_configuration_is_ignored() {
+    let dir = temp_dir().expect("a temporary directory is created");
     std::fs::write(
         dir.path().join(".mdast-check.toml"),
         "[cmds.validate]\nschema = \"s.json\"\n",
-    )?;
-    let output = run(dir.path(), &["validate", "--document", "article.md"])?;
+    )
+    .expect("the binary runs");
+    let output =
+        run(dir.path(), &["validate", "--document", "article.md"]).expect("the binary runs");
     assert_eq!(code(&output), 2, "an ambient file is not read");
     assert!(
         stderr(&output).contains("schema"),
         "the missing-schema message must report no schema: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// A well-formed run reaches the placeholder and exits 5.
@@ -224,8 +217,8 @@ fn ambient_configuration_is_ignored() -> TestResult {
 /// Tripwire: roadmap item 1.3.2 replaces `PendingPipeline`; when a correct run
 /// starts exiting `0`, this test fails and must be replaced.
 #[test]
-fn placeholder_pipeline_exits_5_until_1_3_2() -> TestResult {
-    let dir = temp_dir()?;
+fn placeholder_pipeline_exits_5_until_1_3_2() {
+    let dir = temp_dir().expect("a temporary directory is created");
     let output = run(
         dir.path(),
         &[
@@ -235,7 +228,8 @@ fn placeholder_pipeline_exits_5_until_1_3_2() -> TestResult {
             "--schema",
             "schema.json",
         ],
-    )?;
+    )
+    .expect("the binary runs");
     assert_eq!(code(&output), 5, "the placeholder exits 5");
     assert!(
         stdout(&output).is_empty(),
@@ -246,55 +240,54 @@ fn placeholder_pipeline_exits_5_until_1_3_2() -> TestResult {
         "standard error explains the placeholder: {}",
         stderr(&output)
     );
-    Ok(())
 }
 
 /// `LANG=C` uses English help.
 #[test]
-fn lang_c_uses_english_help() -> TestResult {
-    let dir = temp_dir()?;
-    let output = run_with_env(dir.path(), &["validate", "--help"], &[("LANG", "C")])?;
+fn lang_c_uses_english_help() {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run_with_env(dir.path(), &["validate", "--help"], &[("LANG", "C")])
+        .expect("the binary runs");
     assert_eq!(code(&output), 0, "help exits 0");
     assert!(
         stdout(&output).contains("Markdown document"),
         "LANG=C must use English help: {}",
         stdout(&output)
     );
-    Ok(())
 }
 
 /// `LANG=ja_JP.UTF-8` renders Japanese help.
 #[test]
-fn japanese_locale_renders_japanese_help() -> TestResult {
-    let dir = temp_dir()?;
+fn japanese_locale_renders_japanese_help() {
+    let dir = temp_dir().expect("a temporary directory is created");
     let output = run_with_env(
         dir.path(),
         &["validate", "--help"],
         &[("LANG", "ja_JP.UTF-8")],
-    )?;
+    )
+    .expect("the binary runs");
     assert_eq!(code(&output), 0, "help exits 0");
     assert!(
         stdout(&output).contains("検証"),
         "LANG=ja_JP.UTF-8 must use Japanese help: {}",
         stdout(&output)
     );
-    Ok(())
 }
 
 /// An unknown locale falls back to English.
 #[test]
-fn unknown_locale_falls_back_to_english() -> TestResult {
-    let dir = temp_dir()?;
+fn unknown_locale_falls_back_to_english() {
+    let dir = temp_dir().expect("a temporary directory is created");
     let output = run_with_env(
         dir.path(),
         &["validate", "--help"],
         &[("LANG", "zz_ZZ.UTF-8")],
-    )?;
+    )
+    .expect("the binary runs");
     assert_eq!(code(&output), 0, "help exits 0");
     assert!(
         stdout(&output).contains("Markdown document"),
         "an unknown locale falls back to English: {}",
         stdout(&output)
     );
-    Ok(())
 }

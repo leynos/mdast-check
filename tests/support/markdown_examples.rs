@@ -69,9 +69,9 @@ pub fn load(markdown: &str) -> Result<Vec<Example>, ExampleError> {
     let mut examples: Vec<Example> = Vec::new();
     let mut pending: Option<String> = None;
     let mut index = 0;
-    while index < lines.len() {
+    while let Some(current) = lines.get(index) {
         let line_number = index + 1;
-        let line = lines[index].trim();
+        let line = current.trim();
         if let Some(identifier) = marker_identifier(line) {
             if identifier.is_empty() {
                 return Err(ExampleError::MissingIdentifier { line: line_number });
@@ -136,12 +136,12 @@ fn fence_body(
 ) -> Result<(String, usize), ExampleError> {
     let mut body = Vec::new();
     let mut index = start;
-    while index < lines.len() {
-        let line = lines[index].trim();
+    while let Some(current) = lines.get(index) {
+        let line = current.trim();
         if line == "```" || line == "~~~" {
             return Ok((body.join("\n"), index + 1));
         }
-        body.push(lines[index]);
+        body.push(*current);
         index += 1;
     }
     Err(ExampleError::Unterminated { line: fence_line })
@@ -159,9 +159,12 @@ mod tests {
         let markdown = "<!-- tested-example: run -->\n```sh\nmdast-check --help\n```\n";
         let examples = load(markdown).expect("the document loads");
         assert_eq!(examples.len(), 1, "one example is extracted");
-        assert_eq!(examples[0].identifier, "run");
-        assert_eq!(examples[0].language, "sh");
-        assert_eq!(examples[0].body, "mdast-check --help");
+        assert_eq!(examples.first().map(|e| e.identifier.as_str()), Some("run"));
+        assert_eq!(examples.first().map(|e| e.language.as_str()), Some("sh"));
+        assert_eq!(
+            examples.first().map(|e| e.body.as_str()),
+            Some("mdast-check --help")
+        );
     }
 
     /// A `~~~` fence is recognised.
@@ -169,7 +172,10 @@ mod tests {
     fn recognises_tilde_fences() {
         let markdown = "<!-- tested-example: run -->\n~~~sh\nmdast-check --help\n~~~\n";
         let examples = load(markdown).expect("the document loads");
-        assert_eq!(examples[0].body, "mdast-check --help");
+        assert_eq!(
+            examples.first().map(|e| e.body.as_str()),
+            Some("mdast-check --help")
+        );
     }
 
     /// An unmarked fence is rejected.

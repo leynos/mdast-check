@@ -52,8 +52,7 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
     let dir = tempfile::tempdir()?;
     seed_toml_examples(dir.path(), examples)?;
     let mut index = 0;
-    while index < examples.len() {
-        let example = &examples[index];
+    while let Some(example) = examples.get(index) {
         if example.language != "sh" {
             index += 1;
             continue;
@@ -90,11 +89,11 @@ fn split_environment<'a>(
     let mut variables = Vec::new();
     let mut arguments = Vec::new();
     for token in tokens {
-        if arguments.is_empty() {
-            if let Some((name, value)) = assignment(token) {
-                variables.push((name, value));
-                continue;
-            }
+        if arguments.is_empty()
+            && let Some((name, value)) = assignment(token)
+        {
+            variables.push((name, value));
+            continue;
         }
         arguments.push(token.to_owned());
     }
@@ -135,8 +134,8 @@ fn run_command(
         .current_dir(root)
         .env("HOME", root)
         .args(arguments.iter().skip(1));
-    for (name, value) in variables {
-        command.env(name, value);
+    for (variable, value) in variables {
+        command.env(variable, value);
     }
     let output = command.output()?;
     if let Some(expected) = expected_stderr {

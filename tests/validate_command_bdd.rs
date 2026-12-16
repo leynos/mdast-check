@@ -157,10 +157,10 @@ fn execute(world: &mut World, arguments: &str) -> Result<(), StepError> {
     world.calls = calls;
     world.stdout = String::from_utf8_lossy(&stdout).into_owned();
     world.stderr = String::from_utf8_lossy(&stderr).into_owned();
-    if let Some(seen) = seen {
-        world.schema = Some(seen.schema.to_string());
-        world.from_stdin = matches!(seen.document, DocumentSource::Stdin);
-        world.fail_fast_disabled = !seen.fail_fast;
+    if let Some(seen_input) = seen {
+        world.schema = Some(seen_input.schema.to_string());
+        world.from_stdin = matches!(seen_input.document, DocumentSource::Stdin);
+        world.fail_fast_disabled = !seen_input.fail_fast;
     }
     Ok(())
 }
@@ -304,9 +304,9 @@ fn stderr_localized(world: &World) -> Result<(), StepError> {
 
 #[then("standard output contains the English help for {flag}")]
 fn stdout_english_help(world: &World, flag: String) -> Result<(), StepError> {
-    let flag = flag.trim_matches('"');
-    if !world.stdout.contains(flag) {
-        return Err(format!("standard output must contain the English help for {flag}").into());
+    let expected = flag.trim_matches('"');
+    if !world.stdout.contains(expected) {
+        return Err(format!("standard output must contain the English help for {expected}").into());
     }
     Ok(())
 }

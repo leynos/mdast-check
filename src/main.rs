@@ -18,14 +18,11 @@ use ortho_config::ProcessEnv;
 /// Reads the process arguments, which is the composition root's job.
 ///
 /// This is the crate's only ambient read. Everything downstream takes the
-/// argument vector as a parameter, so tests never touch the process.
-// This is the approved single expectation at the composition root: reading
-// `argv` is exactly what `main` exists to do. `run` takes an explicit iterator
-// precisely so this call site stays here.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "composition root: the binary is the only place the process argument vector is read; `cli::run` takes it as a parameter"
-)]
+/// argument vector as a parameter, so tests never touch the process. Reading
+/// `argv` is exactly what `main` exists to do, and `run` takes an explicit
+/// iterator precisely so this call site stays here. `std::env::args_os` is not
+/// in `clippy.toml`'s `disallowed-methods` because the `OrthoConfig` derive
+/// also calls it; the boundary is held by this being the only read site.
 fn process_args() -> Vec<std::ffi::OsString> {
     std::env::args_os().collect()
 }
