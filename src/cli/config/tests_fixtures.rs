@@ -33,7 +33,7 @@ pub(super) fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
 }
 
 /// Parses an argument vector into `ValidateArgs`.
-pub(super) fn parse_args(argv: Vec<String>) -> ValidateArgs {
+pub(super) fn parse_validate_args(argv: Vec<String>) -> ValidateArgs {
     let parsed = Cli::try_parse_from(argv).expect("the arguments parse");
     let Command::Validate(validate_args) = parsed.command;
     validate_args
@@ -71,7 +71,7 @@ fn args_for(subset: &[&str]) -> ValidateArgs {
     for key in subset {
         argv.extend(flags_for(key, witness(key)));
     }
-    parse_args(argv)
+    parse_validate_args(argv)
 }
 
 /// The command-line layer contains exactly the supplied keys.
@@ -139,7 +139,7 @@ fn boolean_can_be_switched_off() {
         config.to_string(),
         "--fail-fast=false".to_owned(),
     ];
-    let args = parse_args(argv);
+    let args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
         &args,
@@ -192,7 +192,7 @@ fn relative_schema_paths_resolve_against_their_file() {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_args(argv);
+    let args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
         &args,
@@ -226,7 +226,7 @@ fn empty_schema_in_a_file_is_rejected(#[case] contents: &str) {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_args(argv);
+    let args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
         &args,

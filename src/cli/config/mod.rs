@@ -206,17 +206,14 @@ fn check_string<T>(
     value: Option<&str>,
     check: impl FnOnce(&str) -> ParsedValue<T>,
 ) -> Result<Option<T>, InvocationError> {
-    match value {
-        None => Ok(None),
-        Some(text) => match check(text) {
-            ParsedValue::Ok(parsed) => Ok(Some(parsed)),
-            ParsedValue::Invalid(message) => Err(InvocationError::Value {
-                key: key.to_owned(),
-                value: text.to_owned(),
-                message,
-            }),
-        },
-    }
+    value.map_or(Ok(None), |text| match check(text) {
+        ParsedValue::Ok(parsed) => Ok(Some(parsed)),
+        ParsedValue::Invalid(message) => Err(InvocationError::Value {
+            key: key.to_owned(),
+            value: text.to_owned(),
+            message,
+        }),
+    })
 }
 
 /// The merged, checked configuration.

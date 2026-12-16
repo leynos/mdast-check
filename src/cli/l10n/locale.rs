@@ -77,15 +77,16 @@ fn effective_locale(env: &dyn EnvSource) -> Option<String> {
 fn candidates(env: &dyn EnvSource, effective: Option<&str>) -> Vec<String> {
     let mut candidates = Vec::new();
     let c_locale = effective.is_some_and(is_c_locale);
-    if !c_locale && let Some(language_value) = env.get("LANGUAGE") {
-        if let Some(language_text) = language_value.to_str() {
-            candidates.extend(
-                language_text
-                    .split(':')
-                    .filter(|entry| !entry.is_empty())
-                    .map(str::to_owned),
-            );
-        }
+    if !c_locale
+        && let Some(language_value) = env.get("LANGUAGE")
+        && let Some(language_text) = language_value.to_str()
+    {
+        candidates.extend(
+            language_text
+                .split(':')
+                .filter(|entry| !entry.is_empty())
+                .map(str::to_owned),
+        );
     }
     if let Some(effective_text) = effective {
         candidates.push(effective_text.to_owned());

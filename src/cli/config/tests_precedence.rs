@@ -3,7 +3,7 @@
 use ortho_config::MapEnv;
 use ortho_config::declarative::MergeComposer;
 
-use super::tests_fixtures::{parse_args, temp_dir, write_config};
+use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
 use super::{Sources, ValidateConfig, defaults_layer, resolve};
 use crate::app::settings::{DocumentSource, OutputFormat};
 
@@ -108,7 +108,7 @@ fn resolved_settings_are_typed() {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_args(argv);
+    let args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
         &args,

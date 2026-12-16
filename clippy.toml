@@ -25,8 +25,12 @@ disallowed-methods = [
     { path = "std::env::var_os", reason = "ambient read; take the value from the injected environment instead" },
     { path = "std::env::vars", reason = "ambient read; scan the injected environment instead" },
     { path = "std::env::vars_os", reason = "ambient read; scan the injected environment instead" },
-    { path = "std::env::args", reason = "ambient read; pass the argument vector to `cli::run` instead" },
-    { path = "std::env::args_os", reason = "ambient read; pass the argument vector to `cli::run` instead" },
+    # `std::env::args` and `args_os` are deliberately absent: the
+    # `#[derive(OrthoConfig)]` expansion calls `std::env::args_os` in the
+    # loaders it generates, so listing it reports the macro rather than this
+    # crate's code. Argument-vector discipline is instead held by the
+    # composition root reading `argv` once in `src/main.rs` and by
+    # `cli::run` taking the vector as a parameter.
     { path = "std::env::current_dir", reason = "ambient read; take the directory from the injected environment instead" },
     # The `LocalizedParse` shorthand reads the process arguments. Parse with
     # `try_parse_localized_with_matches` so the caller supplies them.
