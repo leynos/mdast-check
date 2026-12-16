@@ -1847,8 +1847,13 @@ Milestone evidence is appended here during implementation.
   A recurring orphaned rust-analyzer `cargo check --workspace` (parent
   `systemd`, no waiting owner) repeatedly takes the build-directory lock and
   then waits in the same admission queue, so the worktree's build directory is
-  held for long stretches. This is an IDE process on this worktree, not another
-  agent's task; the ExecPlan records it rather than signalling it.
+  held for long stretches, and several other sessions also build this worktree
+  concurrently, so the shared `target/` serialises behind the lock. To obtain
+  the gates without fighting that lock, verification may run with an alternate
+  in-worktree `CARGO_TARGET_DIR` (for example `target/claude-verify`), which
+  reuses the shared registry cache — no isolated cache is created — while using
+  a distinct build directory; `target/` is already ignored. This is an
+  environmental workaround, not a change to the repository's build.
 - Compile fixes applied from a read-only review and two real `cargo check`
   runs: missing `pub mod cli` and `render_with` re-export; `LocalizationArgs`
   keys are `&'static str` with owned values; `RunOutcome: Hash`; a `'static`
