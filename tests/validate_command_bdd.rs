@@ -205,15 +205,9 @@ fn user_runs(world: &mut World, arguments: String) -> Result<(), StepError> {
 
 #[then("the exit code is {code}")]
 fn exit_code(world: &World, code: u8) -> Result<(), StepError> {
-    let outcome = world
-        .outcome
-        .ok_or("the scenario did not run a command")?;
+    let outcome = world.outcome.ok_or("the scenario did not run a command")?;
     if outcome.exit_code() != code {
-        return Err(format!(
-            "the run must exit {code}, got {}",
-            outcome.exit_code()
-        )
-        .into());
+        return Err(format!("the run must exit {code}, got {}", outcome.exit_code()).into());
     }
     Ok(())
 }

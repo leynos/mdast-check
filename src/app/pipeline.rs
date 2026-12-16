@@ -113,10 +113,7 @@ mod tests {
     /// Each failure maps to the outcome the design's table names.
     #[rstest]
     #[case::schema(PipelineFailure::Schema, RunOutcome::SchemaFailure)]
-    #[case::markdown_parse(
-        PipelineFailure::MarkdownParse,
-        RunOutcome::MarkdownParseFailure
-    )]
+    #[case::markdown_parse(PipelineFailure::MarkdownParse, RunOutcome::MarkdownParseFailure)]
     #[case::internal(
         PipelineFailure::Internal(InternalFailureKind::ValidationUnavailable),
         RunOutcome::InternalFailure

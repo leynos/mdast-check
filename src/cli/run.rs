@@ -44,7 +44,8 @@
 
 use std::io::Write;
 
-use ortho_config::{EnvSource, LocalizedParse, ScanEnvSource};
+use clap::CommandFactory;
+use ortho_config::{EnvSource, LocalizeCmd, ScanEnvSource};
 
 use crate::app::pipeline::ValidationPipeline;
 use crate::cli::args::{Cli, Command};
@@ -141,41 +142,76 @@ enum Parsed {
 }
 
 /// Parses the arguments, localizing help, version, and errors.
+///
+/// The command tree is built from [`Cli::command`] and given a help template
+/// whose headings come from the catalogue, because `clap` hard-codes "Usage:"
+/// and the section headings. `parse_localized_command` then localizes the
+/// command metadata and the errors in one pass.
 fn parse<I, T>(args: I, localizer: &dyn ortho_config::Localizer) -> Result<Parsed, InvocationError>
 where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
-    match Cli::try_parse_localized_with_matches(args, localizer) {
+    let command = localized_command(localizer);
+    match ortho_config::parse_localized_command::<Cli, _, _>(command, args, localizer) {
         Ok((cli, _matches)) => {
             let Command::Validate(args) = cli.command;
             Ok(Parsed::Validate {
                 args: Box::new(args),
             })
         }
-        Err(error) => display_request(error, localizer),
+        Err(error) => display_request(error),
     }
+}
+
+/// Builds the command tree with catalogue-derived help headings.
+///
+/// `clap`'s `{usage-heading}` token is fixed English, so the template omits it
+/// and writes the localized usage heading as literal text before `{usage}`. The
+/// section headings are set with `next_help_heading` and
+/// `subcommand_help_heading`. The result is localized before parsing.
+pub(crate) fn localized_command(localizer: &dyn ortho_config::Localizer) -> clap::Command {
+    let usage = render(localizer, MessageId::HelpHeadingUsage);
+    let options = render(localizer, MessageId::HelpHeadingOptions);
+    let commands = render(localizer, MessageId::HelpHeadingCommands);
+    let template = format!("{{about-with-newline}}\n{usage} {{usage}}\n\n{{all-args}}{{after-help}}");
+    let mut command = <Cli as clap::CommandFactory>::command();
+    command = apply_headings(command, &template, &options, &commands);
+    for subcommand in command.get_subcommands_mut() {
+        *subcommand = apply_headings(subcommand.clone(), &template, &options, &commands);
+    }
+    command.with_base("mdast-check").localize(localizer)
+}
+
+/// Applies the localized help template and headings to one command.
+fn apply_headings(
+    command: clap::Command,
+    template: &str,
+    options: &str,
+    commands: &str,
+) -> clap::Command {
+    command
+        .help_template(template.to_owned())
+        .next_help_heading(options.to_owned())
+        .subcommand_help_heading(commands.to_owned())
 }
 
 /// Turns a `clap` error into a display request when it asks for help or
 /// version, and an invocation error otherwise.
-fn display_request(
-    error: clap::Error,
-    localizer: &dyn ortho_config::Localizer,
-) -> Result<Parsed, InvocationError> {
+fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
     if ortho_config::is_display_request(&error) {
         return Ok(Parsed::Display {
-            text: render_help_or_version(&error, localizer),
+            text: error.to_string(),
         });
     }
     Err(InvocationError::usage(error))
 }
 
-/// Replaces `clap`'s English tail with the catalogue's "try help" line.
+/// Replaces `clap`'s English error tail with the catalogue's "try help" line.
 ///
 /// Only the first line is localized by `ortho_config`; the tail is `clap`'s
 /// usage block followed by "For more information, try '--help'.".
-fn render_help_or_version(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
+fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
     let mut lines = error.to_string().lines();
     let message = lines.next().unwrap_or_default().to_owned();
     format!("{message}\n{}\n", render(localizer, MessageId::TryHelp))
@@ -259,7 +295,7 @@ fn write_diagnostic(
 /// catalogue message.
 fn diagnostic(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
     if let Some(usage) = error.usage_error() {
-        return format!("error: {}\n", render_help_or_version(usage, localizer));
+        return format!("error: {}\n", render_error_tail(usage, localizer));
     }
     let message = error.message().map_or_else(
         || String::from("error"),

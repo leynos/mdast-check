@@ -204,11 +204,7 @@ fn pseudo_locale_help_contains_no_english_clap_text() {
     ])
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!(PSEUDO_LANGUAGE), &catalogues);
-    let command = crate::cli::args::Cli::command()
-        .disable_help_subcommand(true)
-        .hide_possible_values(true);
-    let localized = ortho_config::LocalizeCmd::with_base(command, "mdast-check")
-        .localize(localizer.as_ref());
+    let localized = crate::cli::run::localized_command(localizer.as_ref());
     let help = localized.render_help().to_string();
     for token in ["Usage:", "Options:", "Commands:", "Print help"] {
         assert!(

@@ -27,8 +27,8 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 #[test]
 fn every_document_has_well_formed_examples() -> TestResult {
     for (name, document) in DOCUMENTS {
-        let examples = load(document)
-            .map_err(|error| format!("{name} has a malformed example: {error}"))?;
+        let examples =
+            load(document).map_err(|error| format!("{name} has a malformed example: {error}"))?;
         if examples.is_empty() {
             return Err(format!("{name} must contain at least one tested example").into());
         }
@@ -70,7 +70,10 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
 /// Writes every `toml` example into the temporary directory.
 fn seed_toml_examples(root: &Path, examples: &[Example]) -> TestResult {
     for example in examples.iter().filter(|example| example.language == "toml") {
-        std::fs::write(root.join(format!("{}.toml", example.identifier)), &example.body)?;
+        std::fs::write(
+            root.join(format!("{}.toml", example.identifier)),
+            &example.body,
+        )?;
     }
     Ok(())
 }

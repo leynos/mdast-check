@@ -78,7 +78,9 @@ pub fn load(markdown: &str) -> Result<Vec<Example>, ExampleError> {
             continue;
         }
         if let Some(language) = fence_language(line) {
-            let identifier = pending.take().ok_or(ExampleError::Unmarked { line: line_number })?;
+            let identifier = pending
+                .take()
+                .ok_or(ExampleError::Unmarked { line: line_number })?;
             if !matches!(language.as_str(), "sh" | "toml" | "text") {
                 return Err(ExampleError::UnknownLanguage {
                     line: line_number,
@@ -86,7 +88,10 @@ pub fn load(markdown: &str) -> Result<Vec<Example>, ExampleError> {
                 });
             }
             let (body, next) = fence_body(&lines, index + 1, line_number)?;
-            if examples.iter().any(|example| example.identifier == identifier) {
+            if examples
+                .iter()
+                .any(|example| example.identifier == identifier)
+            {
                 return Err(ExampleError::Duplicate { identifier });
             }
             examples.push(Example {
@@ -108,16 +113,15 @@ fn marker_identifier(line: &str) -> Option<String> {
         .strip_prefix("<!--")
         .and_then(|rest| rest.strip_suffix("-->"))
         .map(str::trim)?;
-    let identifier = inner
-        .strip_prefix("tested-example:")?
-        .trim()
-        .to_owned();
+    let identifier = inner.strip_prefix("tested-example:")?.trim().to_owned();
     Some(identifier)
 }
 
 /// Reads a fence opening line, returning its language.
 fn fence_language(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("```").or_else(|| line.strip_prefix("~~~"))?;
+    let rest = line
+        .strip_prefix("```")
+        .or_else(|| line.strip_prefix("~~~"))?;
     Some(rest.trim().to_owned())
 }
 

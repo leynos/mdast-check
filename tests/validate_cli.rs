@@ -237,7 +237,10 @@ fn placeholder_pipeline_exits_5_until_1_3_2() -> TestResult {
         ],
     )?;
     assert_eq!(code(&output), 5, "the placeholder exits 5");
-    assert!(stdout(&output).is_empty(), "the placeholder writes no stdout");
+    assert!(
+        stdout(&output).is_empty(),
+        "the placeholder writes no stdout"
+    );
     assert!(
         stderr(&output).contains("not implemented"),
         "standard error explains the placeholder: {}",
