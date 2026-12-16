@@ -108,10 +108,10 @@ fn resolved_settings_are_typed() {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_validate_args(argv);
+    let validate_args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,

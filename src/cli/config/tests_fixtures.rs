@@ -84,8 +84,8 @@ fn cli_layer_presence_is_exact() {
             .filter(|(index, _)| mask & (1 << index) != 0)
             .map(|(_, key)| *key)
             .collect();
-        let args = args_for(&subset);
-        let layer = super::cli_layer(&args).expect("the command line is valid");
+        let validate_args = args_for(&subset);
+        let layer = super::cli_layer(&validate_args).expect("the command line is valid");
         let object = layer.as_object().expect("the layer is an object");
         let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
         present.sort_unstable();
@@ -139,10 +139,10 @@ fn boolean_can_be_switched_off() {
         config.to_string(),
         "--fail-fast=false".to_owned(),
     ];
-    let args = parse_validate_args(argv);
+    let validate_args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
@@ -159,10 +159,10 @@ fn boolean_can_be_switched_off() {
 #[test]
 fn input_requires_schema() {
     let (_dir, root) = temp_dir();
-    let args = args_for(&[]);
+    let validate_args = args_for(&[]);
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
@@ -192,10 +192,10 @@ fn relative_schema_paths_resolve_against_their_file() {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_validate_args(argv);
+    let validate_args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
@@ -226,10 +226,10 @@ fn empty_schema_in_a_file_is_rejected(#[case] contents: &str) {
         "--config".to_owned(),
         config.to_string(),
     ];
-    let args = parse_validate_args(argv);
+    let validate_args = parse_validate_args(argv);
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
@@ -246,11 +246,11 @@ fn empty_schema_in_a_file_is_rejected(#[case] contents: &str) {
 #[test]
 fn missing_config_file_is_rejected() {
     let (_dir, root) = temp_dir();
-    let mut args = args_for(&[]);
-    args.config = Some(root.join("missing.toml").to_string());
+    let mut validate_args = args_for(&[]);
+    validate_args.config = Some(root.join("missing.toml").to_string());
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
@@ -276,11 +276,11 @@ fn missing_config_file_is_rejected() {
 fn unknown_keys_are_rejected(#[case] contents: &str, #[case] key: &str) {
     let (_dir, root) = temp_dir();
     let config = write_config(&root, "c.toml", contents);
-    let mut args = args_for(&[]);
-    args.config = Some(config.to_string());
+    let mut validate_args = args_for(&[]);
+    validate_args.config = Some(config.to_string());
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
-        &args,
+        &validate_args,
         &Sources {
             env: &env,
             scan: &env,
