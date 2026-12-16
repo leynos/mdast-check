@@ -26,8 +26,8 @@ use ortho_config::ProcessEnv;
     clippy::disallowed_methods,
     reason = "composition root: the binary is the only place the process argument vector is read; `cli::run` takes it as a parameter"
 )]
-fn process_args() -> impl Iterator<Item = std::ffi::OsString> + Clone {
-    std::env::args_os()
+fn process_args() -> Vec<std::ffi::OsString> {
+    std::env::args_os().collect()
 }
 
 /// Runs one invocation and returns its exit code.

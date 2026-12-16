@@ -73,6 +73,9 @@ pub fn load(markdown: &str) -> Result<Vec<Example>, ExampleError> {
         let line_number = index + 1;
         let line = lines[index].trim();
         if let Some(identifier) = marker_identifier(line) {
+            if identifier.is_empty() {
+                return Err(ExampleError::MissingIdentifier { line: line_number });
+            }
             pending = Some(identifier);
             index += 1;
             continue;

@@ -6,8 +6,6 @@
 //! or changes the process environment, so scenarios run concurrently. Steps
 //! return `Result` and use `?` rather than panicking.
 
-mod support;
-
 use std::cell::RefCell;
 
 use mdast_check::app::pipeline::{
@@ -19,9 +17,12 @@ use mdast_check::cli::{RunContext, Streams, run};
 use mdast_check::outcome::RunOutcome;
 use ortho_config::MapEnv;
 use rstest::fixture;
-use rstest_bdd_macros::{given, scenario, then, when};
+use rstest_bdd_macros::{given, then, when};
 
-use support::pseudo_locale::pseudo_locale_source;
+#[path = "support/pseudo_locale.rs"]
+mod pseudo_locale;
+
+use pseudo_locale::pseudo_locale_source;
 
 /// The error type a step reports.
 type StepError = Box<dyn std::error::Error>;
@@ -332,7 +333,4 @@ fn is_literal_line(line: &str) -> bool {
         .all(|character| character.is_whitespace() || "-<>[]=,`'.:".contains(character))
 }
 
-#[scenario(path = "tests/features/validate_command.feature")]
-fn validate_command(world: World) {
-    let _ = world;
-}
+rstest_bdd_macros::scenarios!("tests/features");

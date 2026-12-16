@@ -6,13 +6,14 @@
 //! the preceding `sh` example. A document that marks an example the runner
 //! cannot execute, or leaves a fence unmarked, fails here rather than drifting.
 
-mod support;
-
 use std::path::Path;
 
 use assert_cmd::Command;
 
-use support::markdown_examples::{Example, load};
+#[path = "support/markdown_examples.rs"]
+mod markdown_examples;
+
+use markdown_examples::{Example, load};
 
 /// The user-facing documents whose examples must run.
 const DOCUMENTS: [(&str, &str); 2] = [
