@@ -121,12 +121,12 @@ where
     let localizer = build_localizer(&language, context.catalogues);
 
     match parse(args, localizer.as_ref()) {
-        Ok(Parsed::Display { text }) => display(text, context.streams),
+        Ok(Parsed::Display { text }) => display(text, &mut *context.streams.stdout),
         Ok(Parsed::Validate { args }) => {
             validate_and_report(&args, context, localizer.as_ref())
         }
         Err(error) => {
-            let _ = write_diagnostic(context.streams.stderr, error, localizer.as_ref());
+            let _ = write_diagnostic(&mut *context.streams.stderr, error, localizer.as_ref());
             RunOutcome::InvalidInvocation
         }
     }
@@ -182,11 +182,11 @@ fn render_help_or_version(error: &clap::Error, localizer: &dyn ortho_config::Loc
 }
 
 /// Writes help or version, treating a failed write as an internal failure.
-fn display(text: String, streams: Streams<'_>) -> RunOutcome {
-    if streams.stdout.write_all(text.as_bytes()).is_err() {
+fn display(text: String, stdout: &mut dyn Write) -> RunOutcome {
+    if stdout.write_all(text.as_bytes()).is_err() {
         return RunOutcome::InternalFailure;
     }
-    let _ = streams.stdout.flush();
+    let _ = stdout.flush();
     RunOutcome::Success
 }
 
@@ -203,7 +203,7 @@ fn validate_and_report(
     let resolved = match config::resolve(args, &sources) {
         Ok(resolved) => resolved,
         Err(error) => {
-            let _ = write_diagnostic(context.streams.stderr, error, localizer);
+            let _ = write_diagnostic(&mut *context.streams.stderr, error, localizer);
             return RunOutcome::InvalidInvocation;
         }
     };

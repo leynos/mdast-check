@@ -271,7 +271,9 @@ fn observed_error_kinds_have_catalogue_entries() {
 }
 
 /// Argument tokens for the robustness property.
-fn argument_tokens(max_len: usize) -> impl Strategy<Value = Vec<&'static str>> {
+fn argument_tokens(
+    lengths: std::ops::Range<usize>,
+) -> impl Strategy<Value = Vec<&'static str>> {
     let pool = [
         "mdast-check",
         "validate",
@@ -296,5 +298,5 @@ fn argument_tokens(max_len: usize) -> impl Strategy<Value = Vec<&'static str>> {
         "junk",
         "",
     ];
-    prop::collection::vec(prop::sample::select(pool.as_slice()), 0..max_len)
+    prop::collection::vec(prop::sample::select(pool.as_slice()), lengths)
 }

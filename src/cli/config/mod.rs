@@ -155,7 +155,8 @@ pub(crate) fn resolve(
 /// nothing to the merge.
 fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, InvocationError> {
     let layer = CliLayer {
-        schema: check_string("--schema", args.schema.as_deref(), check_schema)?,
+        schema: check_string("--schema", args.schema.as_deref(), check_schema)?
+            .map(str::to_owned),
         schema_format: check_string(
             "--schema-format",
             args.schema_format.as_deref(),
@@ -179,7 +180,7 @@ fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, Inv
 #[derive(Debug, Serialize)]
 struct CliLayer {
     /// Schema document path.
-    schema: Option<&'static str>,
+    schema: Option<String>,
     /// Explicit schema format spelling.
     schema_format: Option<String>,
     /// Diagnostic output format spelling.

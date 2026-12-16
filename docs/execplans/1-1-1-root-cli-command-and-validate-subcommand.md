@@ -1730,6 +1730,16 @@ using the `commit-message` skill.
 
 ## Validation and acceptance
 
+Implementation status at 2026-12-16: the code, catalogues, tests, and
+documentation are written and committed on the branch. The deterministic gates
+(`make check-fmt`, `make lint`, `make test`) are **pending** because the host's
+shared compile-admission pool was saturated (roughly 500 queued requests against
+a capacity of 4) for the whole implementation window, so no full `cargo check`
+completed. `make markdownlint`, `make spelling`, and `mdtablefix --check` were
+run directly and pass. The gate results and the milestone CLI review are
+recorded in `Artefacts and notes` once obtained; until then this section records
+intended, not observed, acceptance.
+
 Behaviour a human can verify after `EP-M5`, from the repository root after
 `make build`:
 
