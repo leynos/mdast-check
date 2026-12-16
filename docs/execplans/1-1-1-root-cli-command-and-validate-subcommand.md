@@ -366,11 +366,20 @@ completed ExecPlan exists on `main` to compare with.
   repository's dependency graph. The probe's own compile was abandoned after a
   host-wide admission queue (~500 requests against capacity 4) held it over 20
   minutes; the probe file was deleted, as the plan requires before `EP-M1`.
-- [ ] `EP-M1` run-outcome contract and library/binary split.
-- [ ] `EP-M2` `validate` command surface and the English catalogue.
-- [ ] `EP-M3` layered configuration: file and environment.
-- [ ] `EP-M4` locale selection and localization completeness.
-- [ ] `EP-M5` documentation, tested examples, and roadmap closure.
+- [x] (2026-12-16) `EP-M1` run-outcome contract and library/binary split:
+  `src/outcome.rs`, `src/app/`, `src/pipeline/`, the `[[bin]]` table, the
+  Makefile target, and the `clippy.toml` additions.
+- [x] (2026-12-16) `EP-M2` command surface and catalogues: `src/cli/{args,
+  values,l10n,error,run}.rs`, the run boundary, and the English and Japanese
+  catalogues. The English catalogue carries every identifier; Japanese ships
+  with parity (decision D16).
+- [x] (2026-12-16) `EP-M3` layered configuration: `src/cli/config/{mod,file,
+  env}.rs` composing defaults, the `--config` chain, the exact-prefix
+  environment scan, and the command line, with per-source checks.
+- [x] (2026-12-16) `EP-M4` locale selection: `src/cli/l10n/locale.rs` per D15,
+  wired into `run`, with the pseudo-locale and catalogue-parity tests.
+- [ ] `EP-M5` documentation, tested examples, and roadmap closure: in progress
+  (documents written; the gates are pending a compile slot).
 
 ## Surprises & discoveries
 
@@ -437,6 +446,14 @@ completed ExecPlan exists on `main` to compare with.
   environment locale resolver, embedded-catalogue localizer, coverage
   reporting) is marked proposed and absent from the 0.11.0 code. Impact: this
   crate owns locale resolution and coverage tests.
+- Observation (2026-12-16): the host's shared compile-admission pool was
+  saturated throughout implementation (roughly 500-600 queued requests against
+  a capacity of 4), so a full `cargo check` of the new dependency graph took
+  over 40 minutes of wall clock and one run was stopped at its background
+  limit before any crate of this worktree compiled. Dependency artefacts in
+  `target/` are reused across runs, so a restart resumes rather than restarts.
+  The supervisor reported `healthy` throughout; this is host contention, not a
+  fault, and the fix is patience plus restart-from-cache, not a workaround.
 - Observation (0.8.0 era, still relevant): the earlier attempt on branch
   `1-1-1-implement-the-root-cli-command-with-a-validate-subcommand` never called
   `ortho_config`, let absent booleans override file values, and returned exit
