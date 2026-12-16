@@ -1821,6 +1821,19 @@ $ ortho_l10n-0.11.0/locales: en-US/messages.ftl, ja/messages.ftl (11 identifiers
 
 Milestone evidence is appended here during implementation.
 
+### Delivery ledger (2026-12-16)
+
+- Base: `c009f8c` (tolerance comparison base). Branch head: the commits below.
+- Commits: plan approval; implementation and documentation; tests; plan
+  progress; inspection fixes. Each checkpoint carries `[skip ci]`.
+- Work ownership: implementation and tests authored in this session; the
+  local gates and milestone CLI review are delegated to the scrutineer once a
+  compile slot is available.
+- Gate evidence: `make markdownlint`, `make spelling`, `mdtablefix --check`
+  pass. `make check-fmt` (cargo fmt), `make lint`, and `make test` are pending
+  a compile slot.
+- Blockers: host compile-admission saturation (see `Surprises & discoveries`).
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
