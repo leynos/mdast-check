@@ -112,6 +112,7 @@ pub struct RunContext<'a> {
 /// };
 /// assert_eq!(run(["mdast-check", "--help"], &mut context), RunOutcome::Success);
 /// ```
+#[must_use]
 pub fn run<I, T>(args: I, context: &mut RunContext<'_>) -> RunOutcome
 where
     I: IntoIterator<Item = T>,
@@ -169,6 +170,7 @@ where
 /// and writes the localized usage heading as literal text before `{usage}`. The
 /// section headings are set with `next_help_heading` and
 /// `subcommand_help_heading`. The result is localized before parsing.
+#[must_use]
 pub(crate) fn localized_command(localizer: &dyn ortho_config::Localizer) -> clap::Command {
     let usage = render(localizer, MessageId::HelpHeadingUsage);
     let options = render(localizer, MessageId::HelpHeadingOptions);

@@ -151,6 +151,7 @@ impl Catalogues {
     /// languages.sort_unstable();
     /// assert_eq!(languages, ["en", "ja"]);
     /// ```
+    #[must_use]
     pub fn sources(&self) -> impl Iterator<Item = (&str, &str)> {
         self.sources
             .iter()
@@ -166,6 +167,7 @@ impl Catalogues {
     ///
     /// assert_eq!(Catalogues::shipped().languages().count(), 2);
     /// ```
+    #[must_use]
     pub fn languages(&self) -> impl Iterator<Item = &str> {
         self.sources.keys().map(String::as_str)
     }

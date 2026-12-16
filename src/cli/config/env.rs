@@ -49,6 +49,7 @@ const SUFFIXES: [(&str, &str); 6] = [
 /// Returns an invocation error naming the variable when it carries the prefix
 /// with an unrecognised suffix, is not UTF-8, or holds a value that fails the
 /// shared checks.
+#[must_use]
 pub(crate) fn layer(scan: &dyn ScanEnvSource) -> Result<Value, InvocationError> {
     let mut table = Map::new();
     for (name, value) in scan.scan() {

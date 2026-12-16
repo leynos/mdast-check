@@ -70,11 +70,13 @@ pub(crate) enum InvocationError {
 
 impl InvocationError {
     /// Wraps a localized `clap` error.
+    #[must_use]
     pub(crate) fn usage(error: clap::Error) -> Self {
         Self::Usage(Box::new(error))
     }
 
     /// Reports that no source supplied a schema.
+    #[must_use]
     pub(crate) const fn missing_schema() -> Self {
         Self::MissingSchema
     }
@@ -96,6 +98,7 @@ impl InvocationError {
     ///     Some(MessageId::MissingSchema),
     /// );
     /// ```
+    #[must_use]
     pub(crate) const fn message(&self) -> Option<MessageId> {
         match self {
             Self::Usage(_) => None,
@@ -122,6 +125,7 @@ impl InvocationError {
     ///     vec![("variable", "MDAST_CHECK_CMDS_VALIDATE_SCHEMA".to_owned())],
     /// );
     /// ```
+    #[must_use]
     pub(crate) fn arguments(&self) -> Vec<(&'static str, String)> {
         match self {
             Self::Usage(_) | Self::MissingSchema => Vec::new(),
@@ -150,6 +154,7 @@ impl InvocationError {
     ///
     /// assert!(InvocationError::missing_schema().usage_error().is_none());
     /// ```
+    #[must_use]
     pub(crate) fn usage_error(&self) -> Option<&clap::Error> {
         match self {
             Self::Usage(error) => Some(error),
