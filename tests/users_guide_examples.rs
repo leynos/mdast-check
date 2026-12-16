@@ -78,6 +78,39 @@ fn seed_toml_examples(root: &Path, examples: &[Example]) -> TestResult {
     Ok(())
 }
 
+/// Splits leading `NAME=value` tokens from the command and its arguments.
+///
+/// A user's guide example may set environment variables inline, as a shell
+/// does; those reach the child through `Command::env`, not as arguments. Shell
+/// metacharacters are rejected, because the runner executes no shell.
+fn split_environment<'a>(
+    tokens: impl Iterator<Item = &'a str>,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let mut variables = Vec::new();
+    let mut arguments = Vec::new();
+    for token in tokens {
+        if arguments.is_empty() {
+            if let Some((name, value)) = assignment(token) {
+                variables.push((name, value));
+                continue;
+            }
+        }
+        arguments.push(token.to_owned());
+    }
+    (variables, arguments)
+}
+
+/// Reads a leading `NAME=value` assignment, if `token` is one.
+fn assignment(token: &str) -> Option<(String, String)> {
+    let (name, value) = token.split_once('=')?;
+    let is_name = !name.is_empty()
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        && name.starts_with(|character: char| character.is_ascii_alphabetic() || character == '_');
+    is_name.then(|| (name.to_owned(), value.to_owned()))
+}
+
 /// Runs one `sh` example and checks its optional expected stderr.
 fn run_command(
     name: &str,
@@ -85,8 +118,9 @@ fn run_command(
     example: &Example,
     expected_stderr: Option<&str>,
 ) -> TestResult {
-    let mut tokens = example.body.split_whitespace();
-    let program = tokens.next().unwrap_or_default();
+    let command_line = example.body.replace("\\\n", " ");
+    let (variables, arguments) = split_environment(command_line.split_whitespace());
+    let program = arguments.first().map_or("", String::as_str);
     if program != "target/debug/mdast-check" && program != "mdast-check" {
         return Err(format!(
             "{name}: example {} must invoke mdast-check, not {program}",
@@ -94,12 +128,16 @@ fn run_command(
         )
         .into());
     }
-    let output = Command::cargo_bin("mdast-check")?
+    let mut command = Command::cargo_bin("mdast-check")?;
+    command
         .env_clear()
         .current_dir(root)
         .env("HOME", root)
-        .args(tokens)
-        .output()?;
+        .args(arguments.iter().skip(1));
+    for (name, value) in variables {
+        command.env(name, value);
+    }
+    let output = command.output()?;
     if let Some(expected) = expected_stderr {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if !stderr.contains(expected) {
