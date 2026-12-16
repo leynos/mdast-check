@@ -454,6 +454,14 @@ completed ExecPlan exists on `main` to compare with.
   `target/` are reused across runs, so a restart resumes rather than restarts.
   The supervisor reported `healthy` throughout; this is host contention, not a
   fault, and the fix is patience plus restart-from-cache, not a workaround.
+- Observation (2026-12-16): a read-only inspection pass found a handful of
+  defects the first compile would have caught, including a missing
+  `pub mod cli;` in `src/lib.rs` (which broke every import), a borrowed
+  `FluentValue` in a `'static` map (fixed by owning the interpolated
+  strings), and two dead helpers in the environment layer. All are fixed
+  before the first complete check. Lesson: run a compile as soon as the
+  module skeleton exists, not after the whole feature, because a saturated
+  admission queue can hide a trivial import error for an hour.
 - Observation (0.8.0 era, still relevant): the earlier attempt on branch
   `1-1-1-implement-the-root-cli-command-with-a-validate-subcommand` never called
   `ortho_config`, let absent booleans override file values, and returned exit
