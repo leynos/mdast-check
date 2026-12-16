@@ -1850,11 +1850,11 @@ Milestone evidence is appended here during implementation.
   local gates and milestone CLI review are delegated to the scrutineer once a
   compile slot is available.
 - Gate evidence: `make markdownlint`, `make spelling`, `make nixie`,
-  `mdtablefix --check`, and `cargo fmt --all -- --check` pass. The first full
-  `cargo check --all-targets` reported one real error, a missing
-  `render_with` re-export from `cli::l10n` (now fixed); it also confirmed the
-  dependency API usage compiles. `make lint` (rustdoc, Clippy, Whitaker) and
-  `make test` are pending a compile slot.
+  `mdtablefix --check`, and `cargo fmt --all -- --check` pass.
+  `cargo check --all-targets` and `cargo clippy --all-targets --all-features
+  -- -D warnings` pass with zero errors and zero warnings. `cargo test` is
+  building; rustdoc and Whitaker (`make lint`'s other steps) and the
+  milestone CodeRabbit CLI review remain.
 - Blockers: host compile-admission saturation (see `Surprises & discoveries`).
   A recurring orphaned rust-analyzer `cargo check --workspace` (parent
   `systemd`, no waiting owner) repeatedly takes the build-directory lock and
