@@ -5,7 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: DRAFT (second design review applied; awaiting user approval)
+Status: APPROVED (second design review applied; approved by the user on
+2026-12-16, with decisions D3, D4, D11, D12, D13, and D16 confirmed or amended
+as recorded in `Decision log`)
 
 Branch: `1-1-1-root-cli-command-and-validate-subcommand`
 
@@ -43,8 +45,8 @@ and observe:
 - help text, argument-parsing errors, and every other message the command
   prints come from a Fluent message catalogue selected by the user's locale
   (gettext-style: `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`), falling back to
-  English; this release ships the English catalogue, and adding a language
-  means adding one catalogue file;
+  English; this release ships English and Japanese, and adding a language means
+  adding one catalogue file and a language-review of it;
 - the process exits with one of six stable codes: `0` success, `1` validation
   failure, `2` invalid invocation or configuration, `3` schema failure, `4`
   Markdown parse failure, and `5` internal failure.
@@ -146,11 +148,14 @@ resolved and how catalogues are owned (decision D15, proposed ADR 0003).
   `nightly-2026-11-20` toolchain satisfies it.
 - Do not change `tests/build_standard_contract.rs`,
   `tests/build_standard_support/`, `.cargo/config.toml`, `rust-toolchain.toml`,
-  `.gitignore`, or the CI workflows. Changing the Makefile is limited to
+  or the CI workflows. `.gitignore` changes in exactly one way: the
+  `Cargo.lock` line is removed because decision D11 commits the lockfile in
+  this pull request. Changing the Makefile is limited to
   `TARGET ?= mdast-check` (decision D1).
 - Do not implement Markdown parsing, schema loading, validation, output
   rendering, quiet suppression, fail-fast behaviour, error capping, implicit
-  configuration-file discovery, a `--locale` flag, or a shipped translation.
+  configuration-file discovery, or a `--locale` flag. Do ship the English and
+  Japanese catalogues and the localization documentation set (decision D16).
 - Do not introduce the full `thiserror` error taxonomy of roadmap item 1.1.2.
   This plan introduces only the invocation error type it needs and a
   provisional pipeline-failure enum; 1.1.2 replaces the latter.
@@ -191,12 +196,12 @@ Classification is by whole file: `src/**`, `tests/**/*.rs`,
 configuration; `docs/**` (except the exclusions above) and `README.md` are
 documentation.
 
-- Files: if implementation changes more than 50 non-ExecPlan files (snapshot
+- Files: if implementation changes more than 60 non-ExecPlan files (snapshot
   and regression files included), stop and escalate.
-- Code: if code changes exceed 3,100 net lines, stop and escalate.
-- Configuration: if configuration changes exceed 80 net lines, stop and
+- Code: if code changes exceed 3,300 net lines, stop and escalate.
+- Configuration: if configuration changes exceed 90 net lines, stop and
   escalate.
-- Documentation: if documentation changes exceed 1,000 net lines, stop and
+- Documentation: if documentation changes exceed 1,400 net lines, stop and
   escalate.
 - Interface: if a public item beyond those in `Interfaces and dependencies`
   is needed, or a listed signature must change materially, stop and escalate.
@@ -221,6 +226,16 @@ documentation.
 Each category is enforced independently. Spare capacity in one category never
 offsets another.
 
+Approval amendments (2026-12-16). The user approved the plan with these
+changes, each recorded against its decision:
+
+- D16 amended: ship a Japanese catalogue and the localization documentation
+  set in this item, not a proposal for a follow-up. Budget grows by about 150
+  code lines (the `locales/ja/messages.ftl` catalogue and its tests) and about
+  300 documentation lines (the style guide, glossary, and translators' guide).
+- D11 decided: commit `Cargo.lock` in this pull request.
+- D3, D4, D12, D13 confirmed unchanged.
+
 Budget rationale. Production source is estimated at 1,230 lines: library root
 40, run outcome 80, application core 200, CLI adapter 855 (arguments 120, run
 and reporting 170, configuration merge 110, file layers 100, environment layer
@@ -236,17 +251,24 @@ the locale metamorphic check 130, localization tests 220 (required-identifier
 set and snapshot, pseudo-locale generation, completeness, forbidden
 identifiers, leaked-English check, localized output), end-to-end 230, BDD steps
 and feature 290, tested-example loader and runner 220. The total of 2,970 plus
-about 5% gives 3,100. Configuration is about 55 lines (`Cargo.toml`, one
-Makefile line, the `clippy.toml` additions, spelling exceptions); 80 absorbs
-feature tables. Documentation is about 800 lines (users' guide 310, ADR 0002
-120, ADR 0003 110, design document 90, developers' guide 150, README 25,
-roadmap 10); 1,000 leaves a fifth in reserve. History: the first draft budgeted
-2,300 code lines for `ortho_config` 0.8.0; the first design review lowered it
-to 2,200; the 0.11.0 revision raised it to 2,900 for approved scope growth
-(localization, environment layer); the second design review raised it to 3,100
-for localization completeness (owning `clap` error texts and help headings) and
-a handmade environment layer, which are corrections found in review, not missed
-scope during execution. No completed ExecPlan exists on `main` to compare with.
+about 5% gives 3,100. The approved D16 amendment adds about 150 code lines for
+the Japanese catalogue and its tests, giving 3,250 and a 3,300 ceiling.
+Configuration is about 55 lines (`Cargo.toml`, one Makefile line, the
+`clippy.toml` additions, spelling exceptions); committing `Cargo.lock` adds
+roughly a thousand generated lines, which the tolerance classification does not
+count as configuration (it is a generated lockfile, recorded here so the
+`--numstat` total is not mistaken for a breach); 90 absorbs feature tables and
+the `.gitignore` edit. Documentation is about 800 lines (users' guide 310, ADR
+0002 120, ADR 0003 110, design document 90, developers' guide 150, README 25,
+roadmap 10); the approved localization documentation set adds about 300 (style
+guide 100, glossary 100, translators' guide 100), giving 1,100 and a 1,400
+ceiling. History: the first draft budgeted 2,300 code lines for `ortho_config`
+0.8.0; the first design review lowered it to 2,200; the 0.11.0 revision raised
+it to 2,900 for approved scope growth (localization, environment layer); the
+second design review raised it to 3,100 for localization completeness (owning
+`clap` error texts and help headings) and a handmade environment layer, which
+are corrections found in review, not missed scope during execution. No
+completed ExecPlan exists on `main` to compare with.
 
 ## Risks
 
@@ -337,7 +359,8 @@ scope during execution. No completed ExecPlan exists on `main` to compare with.
 - [x] (2026-11-20 16:10Z) Second expert-panel review (localization and
   contracts; verification, failure modes, and scope) applied: both "proceed
   with conditions"; roadmap 1.1.1 now names the environment layer.
-- [ ] Plan approved by the user.
+- [x] (2026-12-16) Plan approved by the user, with six decisions confirmed or
+  amended (D3, D4, D11, D12, D13, D16).
 - [ ] `EP-M0` feasibility probe (prototype; deleted before `EP-M1`).
 - [ ] `EP-M1` run-outcome contract and library/binary split.
 - [ ] `EP-M2` `validate` command surface and the English catalogue.
@@ -532,9 +555,14 @@ scope during execution. No completed ExecPlan exists on `main` to compare with.
 - D10. Decision: no Verus or Kani artefacts in this item (see
   `Formal verification decision`). Date/Author: 2026-11-20, planning agent;
   confirmed by both design reviews.
-- D11. Decision for the approver: whether to commit `Cargo.lock` (a separate
-  pull request). The plan works either way. Recommendation: commit it, as Cargo
-  recommends for binaries. Date/Author: 2026-11-20, design review.
+- D11. Decision: commit `Cargo.lock` in this pull request, and remove the
+  `Cargo.lock` line from `.gitignore` in the same commit. Rationale: Cargo
+  recommends committing the lockfile for binaries; it pins the versions whose
+  help layout and Fluent identifiers the tests assert, so CI and developers
+  resolve the same graph. Consequence: the plan's earlier "help is checked by
+  content, not whole-screen snapshots" mitigation no longer carries the
+  version-drift risk alone; the lockfile does. Date/Author: 2026-11-20 design
+  review; decided by the user 2026-12-16.
 - D12. Decision: `--schema -` (and `schema = "-"` from any source) is an
   invocation error, reserving `-` for the document. Date/Author: 2026-11-20,
   design review.
@@ -588,21 +616,23 @@ scope during execution. No completed ExecPlan exists on `main` to compare with.
     lets any language (including test pseudo-locales) be selected. Recorded
     as ADR 0003. Date/Author: 2026-11-20, planning agent; revised for second
     review.
-- D16. Decision for the approver: ship only the English catalogue
-  (`locales/en/messages.ftl`, en-GB Oxford spelling) in this item; prove that
-  every message is localizable with a test-only pseudo-locale generated
-  mechanically from the English catalogue (private-use language tag `qaa`;
-  every message value wrapped and marked, placeables preserved), selected
-  through the same `Catalogues` injection that production uses. The roadmap
-  annotation states that 1.1.1 delivers localizable output with English
-  shipped, and a follow-up roadmap item for the first translation is proposed
-  to the approver, not added. Rationale: a shipped translation needs a fluent
-  reviewer and the `localization-docs` set (style guide, glossary, translator's
-  guide); a generated pseudo-locale cannot drift from English and exercises
-  every identifier. Alternative: ship a Japanese catalogue now, including all
-  `clap-error-*` texts (because defaults are disabled), with the documentation
-  set; about 150 code and 300 documentation lines more. Date/Author:
-  2026-11-20, planning agent; revised for second review.
+- D16. Decision: ship the English catalogue (`locales/en/messages.ftl`, en-GB
+  Oxford spelling) and a Japanese catalogue (`locales/ja/messages.ftl`,
+  `ja-JP`) in this item, together with the localization documentation set:
+  `docs/localization-styleguide.md`, `docs/localization-glossary.md`, and
+  `docs/translators-guide.md`. The Japanese catalogue defines every
+  `clap-error-*` text and every crate message, because `disable_defaults()`
+  means no bundled `ortho_config` Japanese text is consulted. Prove that every
+  message resolves with a test-only pseudo-locale generated mechanically from
+  the English catalogue (private-use language tag `qaa`; every message value
+  wrapped and marked, placeables preserved), selected through the same
+  `Catalogues` injection that production uses. Rationale: the user directed a
+  shipped translation; the documentation set is the `localization-docs`
+  contract for one, and the pseudo-locale still cannot drift from English, so
+  it continues to prove every identifier is exercised. Consequence: the
+  Japanese catalogue is a maintained artefact and a later catalogue change must
+  update both languages; the translators' guide records that obligation.
+  Date/Author: 2026-11-20 planning agent; amended by the user 2026-12-16.
 - D17. Decision: keep `clap`'s English out of localized output.
   `disable_help_subcommand(true)` on the root; explicit `help` and `version`
   arguments (`ArgAction::Help`, `ArgAction::Version`) whose descriptions are
@@ -752,8 +782,9 @@ Documentation and skills to consult while implementing:
 - Skills: `rust-router` (then `domain-cli-and-daemons`, `rust-errors`,
   `rust-types-and-apis`), `hexagonal-architecture`, `rust-unit-testing`,
   `proptest`, `rust-verification`, `addressing-whitaker-findings`,
-  `localization-docs` (only if decision D16 ships a translation), `execplans`,
-  `commit-message`, `en-gb-oxendict-style`, and `codegraph-mcp`.
+  `localization-docs` (decision D16 ships Japanese, so the documentation set is
+  required), `execplans`, `commit-message`, `en-gb-oxendict-style`, and
+  `codegraph-mcp`.
 
 ## Conformance basis
 
@@ -814,10 +845,9 @@ GAP-no-users-guide, REQ-docs -> EP-M5 -> tests/users_guide_examples.rs
 ```
 
 Design deviations requiring acceptance with this plan: D3 (discovery deferred),
-D4 (exit `5` placeholder), D12 (`--schema -` reserved), D13 (module naming),
-D16 (English-only shipped catalogue), and any residual English recorded under
-D17. All are recorded in the design document in `EP-M5`; D4 also adds an
-acceptance bullet to roadmap 1.3.2.
+D4 (exit `5` placeholder), D12 (`--schema -` reserved), and D13 (module
+naming), plus any residual English recorded under D17. All are recorded in the
+design document in `EP-M5`; D4 also adds an acceptance bullet to roadmap 1.3.2.
 
 ## Verification plan
 
@@ -910,6 +940,10 @@ Exit codes: `Success -> 0`, `ValidationFailed -> 1`, `InvalidInvocation -> 2`,
 - `INV-required-identifiers`: the required-identifier set (below) resolves in
   every shipped catalogue and in the pseudo-locale; no catalogue defines a
   forbidden identifier or an identifier outside the required set. (`REQ-l10n`)
+- `INV-catalogue-parity`: the Japanese catalogue defines exactly the identifier
+  set the English catalogue defines, and every value is non-empty. A Japanese
+  run renders Japanese text for each message, so a value accidentally left in
+  English fails the localized-output rows. (`REQ-l10n`, D16)
 - `INV-no-leaked-english`: under the pseudo-locale, help, version, `clap`
   errors, invocation errors, and the placeholder contain no English text from
   `clap` or from this crate, apart from recorded D17 allowances, literal flag
@@ -1108,6 +1142,15 @@ identifier.
   Non-vacuity: the set is asserted to contain each argument's `help`
   identifier; negative controls: delete one English entry (the test names it);
   add `mdast-check-version` (the forbidden check fails).
+- Obligation: `INV-catalogue-parity`. Method: parse both shipped catalogues,
+  compare their sorted identifier sets for equality, assert every value is
+  non-empty, and render each `mdast-check-msg-*` message under `ja-JP`
+  asserting the output differs from the English rendering and contains no ASCII
+  letters from the English value. Artefacts: `src/cli/l10n/tests.rs`,
+  `japanese_catalogue_covers_every_identifier` and
+  `japanese_messages_are_not_english`. Negative controls: delete one Japanese
+  entry (parity fails); copy an English value into Japanese (the not-English
+  row fails).
 - Obligation: `INV-no-leaked-english`. Method: pseudo-locale output scan.
   The pseudo-locale catalogue is generated in the test from the English
   catalogue (every message value wrapped in `⟦` and `⟧`, letters replaced by
@@ -1457,9 +1500,11 @@ Red: `locale_resolution_table`, `locale_resolution_is_total`,
 `catalogues_define_no_forbidden_or_unused_identifiers` and its snapshot,
 `pseudo_locale_leaks_no_english`, the robustness property's second
 (pseudo-locale) run and error-kind comparison, the localization block of the
-feature file, and end-to-end rows for `LANG=C`, `LANG=zz_ZZ.UTF-8`, and
-`LANGUAGE=zz:en`. They fail because locale resolution does not exist (every run
-is English) and the pseudo-locale is never selected.
+feature file, end-to-end rows for `LANG=C`, `LANG=zz_ZZ.UTF-8`,
+`LANGUAGE=zz:en`, and `LANG=ja_JP.UTF-8`, and
+`japanese_catalogue_covers_every_identifier`. They fail because locale
+resolution does not exist (every run is English), the pseudo-locale is never
+selected, and `locales/ja/messages.ftl` does not exist.
 
 Green:
 
@@ -1475,6 +1520,18 @@ Green:
    `context.catalogues` before building the localizer.
 4. Complete any catalogue entries the recorder shows missing, and record any
    D17 residuals in the allowance list.
+5. `locales/ja/messages.ftl`: the Japanese catalogue, `ja-JP`, containing every
+   identifier the required-identifier set names, including every `clap-error-*`
+   text and every `mdast-check-msg-*` message. Register it in
+   `Catalogues::shipped()`. `japanese_catalogue_covers_every_identifier`
+   asserts the identifier sets of the two catalogues are equal, so a missing or
+   extra Japanese entry fails, and the localized-output rows assert Japanese
+   text appears for `LANG=ja_JP.UTF-8`.
+
+Japanese wording follows the glossary and style guide written in `EP-M5`; write
+the glossary's terminology decisions before the catalogue where possible so the
+catalogue and the glossary agree. `AGENTS.md`'s en-GB-oxendict rule applies to
+English prose, not to the Japanese message values.
 
 Refactor: review the diff to confirm no user-facing string literal remains
 outside the catalogue; run the negative controls for `INV-locale-resolution`,
@@ -1505,11 +1562,11 @@ Green and documentation:
    with environment variables (names, accepted value spellings, strictness,
    version skew); override for one run (precedence; `--quiet=false`); choose
    the language of help and messages (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`,
-   `LANG`; fallback to English; English is the only shipped language; Windows
-   users set `LANG` or `LANGUAGE` explicitly); interpret exit codes (`5` is not
-   transient); output streams and accessibility (plain text, no colour, help on
-   standard output, diagnostics on standard error, no meaning carried by
-   colour); current limitations. Every fenced example preceded by
+   `LANG`; fallback to English; English and Japanese are the shipped languages;
+   Windows users set `LANG` or `LANGUAGE` explicitly); interpret exit codes
+   (`5` is not transient); output streams and accessibility (plain text, no
+   colour, help on standard output, diagnostics on standard error, no meaning
+   carried by colour); current limitations. Every fenced example preceded by
    `<!-- tested-example: <id> -->`, including an environment-variable example
    and a `LANG=zz_ZZ.UTF-8` fallback example.
 3. `tests/users_guide_examples.rs`: runs every `sh` example of
@@ -1523,7 +1580,19 @@ Green and documentation:
    revisit trigger) and
    `docs/adrs/adr-0003-locale-resolution-and-message-catalogues.md` (D15, D16,
    D17; identifier scheme and reserved subcommand names; disabled defaults;
-   isolation; residual English, if any), following ADR 0001's format.
+   isolation; residual English, if any), following ADR 0001's format. 4a. The
+   localization documentation set, following the `localization-docs` skill and
+   cross-linked from one another and from the documentation index:
+   `docs/localization-styleguide.md` (voice, tone, and writing mechanics for
+   both catalogues); `docs/localization-glossary.md` (canonical source terms,
+   invariant literals such as flag names and exit codes, per-locale terminology
+   and register decisions for English and Japanese); and
+   `docs/translators-guide.md` (catalogue mechanics, the required-identifier
+   set, locale resolution and fallback, validation commands, contribution
+   workflow, and the runtime limitations: disabled defaults, no plural
+   morphology reliance, no directionality). Japanese terminology entries
+   labelled as unreviewed must stay out of the normative tables until a
+   reviewer approves them, per the skill's governing rule 5.
 5. `docs/mdast-schema-validation-cli-design.md`: §Schema configuration
    (sources, precedence, strictness, environment names, deferred discovery, ADR
    0002); a new §Localization (locale resolution, catalogues, identifier
@@ -1538,17 +1607,17 @@ Green and documentation:
    catalogue entries, users' guide); how to add or change a message (catalogue
    first, identifier conventions, completeness and leaked-English tests,
    snapshot review); what must be in place before shipping a language (a new
-   `locales/<language>/messages.ftl` with every `clap-error-*` text, a fluent
-   reviewer, and the `localization-docs` documentation set); the tested-example
-   loader; and the Cranelift note that behaviour tests now exist.
+   `locales/<language>/messages.ftl` with every `clap-error-*` text, parity
+   with English enforced by `INV-catalogue-parity`, a fluent reviewer, and the
+   `localization-docs` documentation set updated for the new language); the
+   tested-example loader; and the Cranelift note that behaviour tests now exist.
 7. `README.md`: a short marked usage example linking the users' guide; remove
    the stale `make typecheck` mention.
 8. `docs/roadmap.md`: add to 1.3.2 the bullet "Replace `PendingPipeline`; a
    valid document exits `0`." Mark 1.1.1 and its sub-bullets `[x]` only after
    all gates pass, annotating the exit-code bullet ("contract and mapping;
    codes 1, 3, and 4 become reachable with 1.2.1 to 1.3.2") and the
-   localization bullet ("localizable output; English shipped; first translation
-   proposed as a follow-up item").
+   localization bullet ("localizable output; English and Japanese shipped").
 
 ## Milestones and plateaus
 
@@ -1580,16 +1649,18 @@ Green and documentation:
   Compatibility decision: none (first release of both formats).
 - `EP-M4`: the locale is resolved from the injected environment against the
   injected catalogues; the pseudo-locale proves every message is localizable
-  with no English leaking. Requirements: `REQ-l10n`, `GAP-no-l10n`.
-  Conformance: message identifiers are an internal contract documented in ADR
-  0003 and snapshotted. Recovery: revert to `EP-M3`. Compatibility decision:
-  none.
+  with no English leaking; the Japanese catalogue ships with parity to English.
+  Requirements: `REQ-l10n`, `GAP-no-l10n`, D16. Conformance: message
+  identifiers are an internal contract documented in ADR 0003 and snapshotted;
+  `INV-catalogue-parity` holds. Recovery: revert to `EP-M3`. Compatibility
+  decision: none.
 - `EP-M5`: documentation matches behaviour; every users' guide and README
-  example runs in the suite; roadmap 1.1.1 done; 1.3.2 carries the
-  placeholder-removal bullet. Requirements: `REQ-docs`, `GAP-no-users-guide`.
-  Conformance: design, ADR 0002, and ADR 0003 updated for every decision; no
-  unrecorded deviation. Recovery: documentation commits revert independently.
-  Compatibility decision: none.
+  example runs in the suite; the localization documentation set exists and
+  agrees with the shipped catalogues; roadmap 1.1.1 done; 1.3.2 carries the
+  placeholder-removal bullet. Requirements: `REQ-docs`, `GAP-no-users-guide`,
+  D16. Conformance: design, ADR 0002, ADR 0003, and the three localization
+  documents updated for every decision; no unrecorded deviation. Recovery:
+  documentation commits revert independently. Compatibility decision: none.
 
 ## Concrete steps
 
@@ -1772,6 +1843,7 @@ src/cli/l10n/locale.rs      resolve_locale
 src/cli/l10n/pseudo.rs      pseudo-locale generator for unit tests (cfg(test))
 src/cli/l10n/tests.rs       locale, identifier, and leaked-English tests
 locales/en/messages.ftl     English catalogue (source of truth)
+locales/ja/messages.ftl     Japanese catalogue (same identifier set)
 tests/validate_cli.rs, tests/validate_command_bdd.rs, tests/features/validate_command.feature
 tests/support/markdown_examples.rs, tests/support/pseudo_locale.rs, tests/users_guide_examples.rs
 ```
@@ -1942,3 +2014,10 @@ Reuse policy:
   Roadmap 1.1.1 now names the environment layer. Budgets: code 3,100,
   configuration 80, documentation 1,000. Milestone order unchanged apart from
   that move.
+- 2026-12-16: Approved by the user with six decisions settled. D16 amended:
+  ship the Japanese catalogue and the localization documentation set in this
+  item, raising the code ceiling to 3,300 and the documentation ceiling to
+  1,400. D11 decided: commit `Cargo.lock` in this pull request and remove its
+  `.gitignore` line. D3 (discovery deferred, `.mdast-check.toml` reserved), D4
+  (exit `5` until 1.3.2), D12 (`--schema -` rejected), and D13 (`app` module)
+  confirmed unchanged.
