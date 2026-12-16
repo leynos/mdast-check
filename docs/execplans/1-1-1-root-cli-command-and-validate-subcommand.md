@@ -1852,9 +1852,11 @@ Milestone evidence is appended here during implementation.
 - Compile fixes applied from a read-only review and two real `cargo check`
   runs: missing `pub mod cli` and `render_with` re-export; `LocalizationArgs`
   keys are `&'static str` with owned values; `RunOutcome: Hash`; a `'static`
-  proptest pool; `langid!` needs a literal; assorted imports and a `mut`
-  binding. The remaining error count is expected to be zero; the gate run
-  confirms it.
+  proptest pool; `langid!` needs a literal; `ArgsOs` is not `Clone`; assorted
+  imports, a `mut` binding, dead code, and a missing doc comment.
+- `cargo check --all-targets` now finishes with zero errors and zero warnings
+  in 9m 40s (`/tmp/check3-mdast-check.out`). `make lint` and `make test` are
+  running next.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
