@@ -1829,9 +1829,9 @@ Milestone evidence is appended here during implementation.
 - Work ownership: implementation and tests authored in this session; the
   local gates and milestone CLI review are delegated to the scrutineer once a
   compile slot is available.
-- Gate evidence: `make markdownlint`, `make spelling`, `mdtablefix --check`
-  pass. `make check-fmt` (cargo fmt), `make lint`, and `make test` are pending
-  a compile slot.
+- Gate evidence: `make markdownlint`, `make spelling`, `make nixie`,
+  `mdtablefix --check`, and `cargo fmt --all -- --check` pass. `make lint`
+  (rustdoc, Clippy, Whitaker) and `make test` are pending a compile slot.
 - Blockers: host compile-admission saturation (see `Surprises & discoveries`).
 
 ### EP-M0 feasibility probe (2026-12-16)
