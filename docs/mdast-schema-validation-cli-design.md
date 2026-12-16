@@ -109,6 +109,13 @@ the first release should keep the explicit verb for clarity.
 
 _Table 1: Proposed initial `mdast-check` CLI flags._
 
+The two booleans take an optional value after `=`, following `ortho-config`'s
+convention: a bare `--fail-fast` or `--quiet` sets `true`, and `--quiet=false`
+turns it off even when a file or the environment set it. The value must be
+attached with `=`, so `--quiet false` is rejected. `--schema -` is rejected so
+that `-` only ever means the document comes from standard input; a file
+literally named `-` remains reachable as `./-`.
+
 ### Exit codes
 
 Use stable process exit codes so CI can distinguish failures:
@@ -120,6 +127,13 @@ Use stable process exit codes so CI can distinguish failures:
 - `3`: schema document is invalid or unsupported
 - `4`: Markdown parsing failed
 - `5`: unexpected internal failure
+
+Until the validation pipeline exists (roadmap items 1.2.1 to 1.3.2), a
+well-formed `validate` invocation reaches a placeholder pipeline and exits `5`
+with "document validation is not implemented yet". This is deliberate: exit `0`
+would report an unchecked document as valid, and exit `2` would blame a correct
+invocation. The placeholder is removed by roadmap item 1.3.2, and codes `1`,
+`3`, and `4` become reachable as those items land.
 
 ## Architecture overview
 
@@ -147,16 +161,33 @@ _Figure 1: Proposed validation pipeline for `mdast-check`._
 
 ### Module boundaries
 
-| Module        | Responsibility                                                                                     |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `cli`         | Parse arguments, load `ortho-config`, choose output format, map errors to exit codes.              |
-| `document`    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.               |
-| `schema`      | Load JSON Schema or Markdoc-native schema documents and produce an internal compiled schema input. |
-| `mdast_model` | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.             |
-| `validate`    | Call `json-schema-validator-core`, collect failures, normalize error paths.                        |
-| `diagnostics` | Map validation failures onto Markdown spans and render `miette` reports or JSON output.            |
+The code follows a hexagonal boundary: an application core free of `clap`,
+`ortho_config`, Fluent, the filesystem, and the terminal, a driving adapter
+that is the command line, and a driven adapter that is the validation pipeline.
+Roadmap item 1.1.1 establishes this layout with the modules below; the pipeline
+stages are placeholders until later items fill them.
 
-_Table 2: Proposed module responsibilities._
+| Module                  | Responsibility                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `outcome`               | The stable exit-code table (`RunOutcome`), the single owner of process exit codes.                |
+| `app`                   | Domain value types (`ValidationInput`, `ReportOptions`) and the `ValidationPipeline` port.        |
+| `cli`                   | Parse arguments, compose configuration layers, resolve the locale, render messages, map outcomes. |
+| `cli::config`           | Declarative layer composition (`ortho_config`), strict per-source checks, path rebasing.          |
+| `cli::values`           | Shared value checks, so every source accepts the same spellings.                                  |
+| `cli::l10n`             | Message identifiers, catalogues, locale resolution, and localizer construction.                   |
+| `pipeline`              | The driven adapter. Today a `PendingPipeline`; later the document, schema, and validation stages. |
+| `document` (planned)    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.              |
+| `schema` (planned)      | Load JSON Schema or Markdoc-native schema documents and produce a compiled schema input.          |
+| `mdast_model` (planned) | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.            |
+| `validate` (planned)    | Call `json-schema-validator-core`, collect failures, normalize error paths.                       |
+| `diagnostics` (planned) | Map validation failures onto Markdown spans and render `miette` reports or JSON output.           |
+
+_Table 2: Module responsibilities, implemented and planned._
+
+The name `validate` is reserved for the validator wrapper, so the application
+core is `app` rather than `validate`, and a subcommand or adapter never takes
+that name. `cli` has no back-edge into `app`; `app` has no outgoing dependency
+on any adapter.
 
 ## Data model and source mapping
 
@@ -273,17 +304,41 @@ path when the failure has a schema location.
 - diagnostic behaviour such as `fail_fast` and `max_errors`,
 - future schema registry aliases.
 
-The first release should keep precedence conventional:
+The first release keeps precedence conventional, later sources winning:
 
 1. CLI flags
-2. environment variables, if exposed through `ortho-config`
+2. environment variables
 3. configuration file
 4. built-in defaults
 
-The implementation should follow the same layered precedence model and prefer
-derived configuration helpers such as composition and merge layers where they
-keep tests deterministic. See
-[OrthoConfig user's guide](./ortho-config-users-guide.md).
+The implementation composes these layers explicitly with `ortho-config`'s
+declarative API, because its subcommand loaders cannot honour an explicit
+`--config` file and its discovery reads ambient process state. See
+[ADR 002](adrs/adr-0002-explicit-configuration-layer-composition.md) for the
+decision and its rationale.
+
+The configuration keys, their environment variables, and their accepted value
+spellings are:
+
+| Key             | Environment variable                      | Accepted values                 |
+| --------------- | ----------------------------------------- | ------------------------------- |
+| `schema`        | `MDAST_CHECK_CMDS_VALIDATE_SCHEMA`        | A non-empty path other than `-` |
+| `schema_format` | `MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT` | `json` or `markdoc`             |
+| `format`        | `MDAST_CHECK_CMDS_VALIDATE_FORMAT`        | `human` or `json`               |
+| `fail_fast`     | `MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST`     | `true` or `false`               |
+| `max_errors`    | `MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS`    | A positive integer              |
+| `quiet`         | `MDAST_CHECK_CMDS_VALIDATE_QUIET`         | `true` or `false`               |
+
+_Table 3: Configuration keys, environment variables, and accepted values._
+
+A file supplies the keys under `[cmds.validate]`; an unknown key, a key in the
+wrong table, and an unknown environment variable with the exact prefix are all
+errors that name the offending file or variable. Value checks are shared by
+every source, so a spelling accepted on the command line is accepted
+everywhere. Implicit file discovery is deferred; a file is read only when
+`--config` names it, and the name `.mdast-check.toml` is reserved for discovery
+when it arrives. `--document` is command-line only, and `.schema = "-"` is
+rejected so `-` only ever means standard input.
 
 ### Stretch goal: Markdoc-native schema mode
 
@@ -306,6 +361,31 @@ because two mappings must both remain readable:
 
 - Markdown authoring syntax to internal schema nodes,
 - compiled schema nodes back to author-facing schema diagnostics.
+
+## Localization
+
+User-facing text is localized through Fluent catalogues selected by the user's
+locale. See
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md) for the
+decision and its rationale.
+
+The locale is resolved from `LC_ALL`, `LC_MESSAGES`, `LANG`, and `LANGUAGE`
+using gettext conventions: the first non-empty of the three precedence
+variables is the effective locale, a C or POSIX locale selects English and
+ignores `LANGUAGE`, and otherwise `LANGUAGE` entries are tried first. A
+language with no catalogue falls back to English. Resolution is total, never
+fails, and never builds a file path from a locale value.
+
+Catalogues live at `locales/<language>/messages.ftl` and are embedded at build
+time. English and Japanese ship in the first release. The crate owns every
+`clap-error-*` text, because `ortho-config`'s bundled defaults are disabled;
+that keeps one source of truth per language and lets any language be selected.
+Identifiers follow `ortho-config`'s scheme: `mdast-check-about`,
+`mdast-check-validate-args-<arg>-help`, `clap-error-<kind>`, and
+`mdast-check-msg-*`. The writing rules, terminology, and translation workflow
+are in the
+[localization style guide](localization-styleguide.md), [glossary](localization-glossary.md),
+and [translator's guide](translators-guide.md).
 
 ## Validation pipeline
 

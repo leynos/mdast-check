@@ -110,8 +110,11 @@ about miscompilation or unwinding (recorded 2026-09-29, on the pinned
 The only tests are the build-standard contract, which reads the Makefile, the
 configuration and the workflows and runs none of the tool's own code, so the
 pass says nothing about miscompilation or unwinding and the exception stands.
-Revisit when the repository has tests of its own behaviour: measure the whole
-suite under the backend and adopt it if every test passes.
+The repository now has tests of its own behaviour (the run boundary, the
+configuration layers, the localization, and the end-to-end CLI). Re-measure the
+whole suite under the backend before adopting Cranelift; the earlier exception
+was that the only tests were the build-standard contract, and that is no longer
+true.
 
 ## Cognitive complexity
 
@@ -162,3 +165,87 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Module layout and the hexagonal boundary
+
+The crate separates domain policy from I/O adapters:
+
+- `outcome` owns the exit-code table. It is the only place a process exit code
+  is defined; roadmap item 1.1.2 maps its taxonomy onto it.
+- `app` is the application core: `settings` holds `ValidationInput` and
+  `ReportOptions`, and `pipeline` holds the `ValidationPipeline` port,
+  `Verdict`, and the provisional `PipelineFailure`. The core has no dependency
+  on `clap`, `ortho_config`, Fluent, the filesystem, or the terminal. The name
+  `validate` is reserved for the validator wrapper, so the core is `app`.
+- `cli` is the driving adapter. `args` builds the `clap` surface, `values` holds
+  the shared value checks, `config` composes the layers, `l10n` owns the
+  catalogues and locale resolution, `error` carries invocation errors, and
+  `run` is the in-process boundary. `clap`, `ortho_config`, Fluent, and the
+  catalogues appear only here.
+- `pipeline` is the driven adapter. Today it holds `PendingPipeline`, which
+  reports that validation is unimplemented; roadmap item 1.3.2 replaces it.
+
+`ValidationPipeline` is the only boundary to the validation stages, and
+`Streams` is the only route to standard output and error. Roadmap item 1.2.1
+adds standard input to `Streams`; do not read the terminal elsewhere.
+
+## Inject the environment
+
+Every environment read goes through an injected object implementing
+`ortho_config::EnvSource` and `ortho_config::ScanEnvSource`, combined as
+`cli::run::RunEnvironment`. `src/main.rs` constructs `ortho_config::ProcessEnv`
+and reads the process argument vector; that single site carries one item-scoped
+`#[expect(clippy::disallowed_methods, reason = ...)]`. Everything else takes
+the environment and arguments as parameters, so tests pass
+`ortho_config::MapEnv` and never mutate the process.
+
+`clippy.toml` forbids `std::env::var`, `var_os`, `vars`, `vars_os`, `args`,
+`args_os`, and `current_dir`, along with the earlier mutation entries, and
+`ortho_config::LocalizedParse::try_parse_localized`, which reads the process
+arguments. Use `try_parse_localized_with_matches` with an explicit iterator
+instead. If a genuinely new site needs an ambient read, it belongs at the
+composition root with an expectation, not behind a process-wide lock.
+
+## Add or change a configuration key
+
+A key spans several places, and adding it to one without the others leaves a
+silent gap. Change all of:
+
+1. `cli::config::ValidateConfig` (the merged struct) and
+   `cli::args::ValidateArgs` (the flag);
+2. the strict file struct `cli::config::file::StrictValidate` and its
+   `into_value`;
+3. the environment suffix in `cli::config::env::SUFFIXES`;
+4. the shared check in `cli::values`, if the key needs one;
+5. the required-identifier and presence tests in `cli::config::tests_*`;
+6. the catalogue entries in `locales/en/messages.ftl` and
+   `locales/ja/messages.ftl`;
+7. the users' guide's key table and accepted-value table.
+
+## Add or change a message
+
+Add the catalogue entry first, in both languages, then the `MessageId` variant
+and its `as_str`, then the call site. Identifiers follow `ortho-config`'s
+scheme and the reserved subcommand names `msg` and `error`; see
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md). The
+completeness test fails if either catalogue omits a `MessageId`, and the
+pseudo-locale test fails on English left in the output. Review any snapshot
+change against the intended wording before accepting it.
+
+## Before shipping a language
+
+A new language needs a `locales/<language>/messages.ftl` with every identifier,
+including every `clap-error-*` text (defaults are disabled), a fluent reviewer,
+and an update to the localization documentation set
+(`docs/localization-styleguide.md`, `docs/localization-glossary.md`, and
+`docs/translators-guide.md`). The catalogue-parity and localized-output tests
+enforce the identifier set; the reviewer enforces quality.
+
+## Tested examples
+
+Every fenced example in `docs/users-guide.md` and `README.md` is preceded by
+`<!-- tested-example: <identifier> -->`. `tests/support/markdown_examples.rs`
+loads them, and `tests/users_guide_examples.rs` runs each `sh` example against
+the binary in a clean environment. A fence without a marker, an unknown
+language, a duplicate identifier, or an unterminated fence fails the build, so
+a documented example is a contract the implementation must satisfy.

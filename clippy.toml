@@ -16,5 +16,20 @@ disallowed-methods = [
     { path = "std::env::set_var", reason = "process-wide env mutation; inject an environment or use a subprocess" },
     { path = "std::env::remove_var", reason = "process-wide env mutation; inject an environment or use a subprocess" },
     { path = "std::env::set_current_dir", reason = "process-wide working directory; pass the directory in or use Command::current_dir" },
+    # Reads are forbidden for the same reason as mutations: a test can only
+    # influence them by changing global state. `src/main.rs` is the one
+    # composition root allowed to read the process, and it carries a single
+    # item-scoped expectation. Everything else takes an injected
+    # `ortho_config::EnvSource` or a `RunContext` field.
+    { path = "std::env::var", reason = "ambient read; take the value from the injected environment instead" },
+    { path = "std::env::var_os", reason = "ambient read; take the value from the injected environment instead" },
+    { path = "std::env::vars", reason = "ambient read; scan the injected environment instead" },
+    { path = "std::env::vars_os", reason = "ambient read; scan the injected environment instead" },
+    { path = "std::env::args", reason = "ambient read; pass the argument vector to `cli::run` instead" },
+    { path = "std::env::args_os", reason = "ambient read; pass the argument vector to `cli::run` instead" },
+    { path = "std::env::current_dir", reason = "ambient read; take the directory from the injected environment instead" },
+    # The `LocalizedParse` shorthand reads the process arguments. Parse with
+    # `try_parse_localized_with_matches` so the caller supplies them.
+    { path = "ortho_config::LocalizedParse::try_parse_localized", reason = "reads the process arguments; use `try_parse_localized_with_matches` with an explicit iterator" },
 ]
 

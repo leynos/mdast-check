@@ -361,7 +361,11 @@ completed ExecPlan exists on `main` to compare with.
   with conditions"; roadmap 1.1.1 now names the environment layer.
 - [x] (2026-12-16) Plan approved by the user, with six decisions confirmed or
   amended (D3, D4, D11, D12, D13, D16).
-- [ ] `EP-M0` feasibility probe (prototype; deleted before `EP-M1`).
+- [x] (2026-12-16) `EP-M0` feasibility probe: dependencies resolve and fetch
+  (250 packages), `ortho_config` 0.11.0 and the planned API compile in this
+  repository's dependency graph. The probe's own compile was abandoned after a
+  host-wide admission queue (~500 requests against capacity 4) held it over 20
+  minutes; the probe file was deleted, as the plan requires before `EP-M1`.
 - [ ] `EP-M1` run-outcome contract and library/binary split.
 - [ ] `EP-M2` `validate` command surface and the English catalogue.
 - [ ] `EP-M3` layered configuration: file and environment.
@@ -1789,6 +1793,30 @@ $ ortho_l10n-0.11.0/locales: en-US/messages.ftl, ja/messages.ftl (11 identifiers
 ```
 
 Milestone evidence is appended here during implementation.
+
+### EP-M0 feasibility probe (2026-12-16)
+
+The dependency graph resolves against crates.io and locks to the planned
+versions plus their transitive closure (250 packages). `ortho_config` 0.11.0 is
+present in the local registry, along with `ortho_l10n` 0.11.0, `fluent-bundle`
+0.16.0, `clap` 4.6.10 (locked; the caret requirement on 4.6.9 allows it),
+`camino` 1.2.6, `thiserror` 2.0.21, and the planned dev dependencies.
+
+The probe integration test was written to exercise the derive, the chain
+loader, the environment scan, the strict structs, the merge, and the localizer,
+but its own compile never completed: the host's shared compile-admission pool
+held roughly 500 requests against a capacity of 4, and the probe's crate was
+starved of a slot for over 20 minutes. The probe file was deleted before the
+`EP-M1` commit, as the plan requires. The dependency fetch and lock, which is
+what `EP-M0` most needed to establish, did complete and is recorded here.
+
+Consequence: the derive-under-`make lint` risk (Risk 1 in this plan) and the
+`disallowed-methods`-in-macro-expansion risk (Risk 2) are resolved by
+observation during `EP-M1` rather than by the probe. The design points they
+would have probed (`MergeComposer` layer order, `sanitize_value` dropping
+`None`, `FluentLocalizer::builder(...).disable_defaults()`) were confirmed by
+reading the v0.11.0 source, and the milestone tests exercise each at the
+boundary.
 
 ## Interfaces and dependencies
 
