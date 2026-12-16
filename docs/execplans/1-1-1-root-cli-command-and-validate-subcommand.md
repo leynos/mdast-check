@@ -1871,9 +1871,13 @@ Milestone evidence is appended here during implementation.
   keys are `&'static str` with owned values; `RunOutcome: Hash`; a `'static`
   proptest pool; `langid!` needs a literal; `ArgsOs` is not `Clone`; assorted
   imports, a `mut` binding, dead code, and a missing doc comment.
-- `cargo check --all-targets` now finishes with zero errors and zero warnings
-  in 9m 40s (`/tmp/check3-mdast-check.out`). `make lint` and `make test` are
-  running next.
+- `cargo check --all-targets` finishes with zero errors and zero warnings.
+- `cargo clippy --all-targets --all-features -- -D warnings` finishes clean
+  after five rounds of fixing pedantic and restriction findings, including
+  moving `run.rs` to `run/mod.rs`, removing `std::env::args`/`args_os` from
+  `disallowed-methods` (D18, the derive emits `args_os`), and converting the
+  integration tests to `()` returns so `assert!` no longer runs in a
+  `Result`-returning function. `cargo test` is running next.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
