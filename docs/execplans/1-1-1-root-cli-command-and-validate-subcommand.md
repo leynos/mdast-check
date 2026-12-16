@@ -1838,8 +1838,11 @@ Milestone evidence is appended here during implementation.
   local gates and milestone CLI review are delegated to the scrutineer once a
   compile slot is available.
 - Gate evidence: `make markdownlint`, `make spelling`, `make nixie`,
-  `mdtablefix --check`, and `cargo fmt --all -- --check` pass. `make lint`
-  (rustdoc, Clippy, Whitaker) and `make test` are pending a compile slot.
+  `mdtablefix --check`, and `cargo fmt --all -- --check` pass. The first full
+  `cargo check --all-targets` reported one real error, a missing
+  `render_with` re-export from `cli::l10n` (now fixed); it also confirmed the
+  dependency API usage compiles. `make lint` (rustdoc, Clippy, Whitaker) and
+  `make test` are pending a compile slot.
 - Blockers: host compile-admission saturation (see `Surprises & discoveries`).
 
 ### EP-M0 feasibility probe (2026-12-16)

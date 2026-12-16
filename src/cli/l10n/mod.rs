@@ -38,7 +38,7 @@ mod tests;
 
 pub use catalogue::{CatalogueError, Catalogues};
 pub use locale::resolve_locale;
-pub use localizer::{build_localizer, render};
+pub use localizer::{build_localizer, render, render_with};
 
 /// The catalogue identifiers this crate renders itself.
 ///
