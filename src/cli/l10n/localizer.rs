@@ -66,10 +66,7 @@ pub fn build_localizer(
 }
 
 /// Attempts to build a Fluent localizer for one language.
-fn try_build(
-    language: &LanguageIdentifier,
-    catalogues: &Catalogues,
-) -> Option<FluentLocalizer> {
+fn try_build(language: &LanguageIdentifier, catalogues: &Catalogues) -> Option<FluentLocalizer> {
     let source = catalogues.source_for(language)?;
     let bundle = consumer_bundle(language, source)?;
     FluentLocalizer::builder(language.clone())
@@ -144,7 +141,12 @@ pub fn render_with(
     }
     let args: LocalizationArgs<'static> = arguments
         .iter()
-        .map(|(name, value)| ((*name).to_owned(), ortho_config::FluentValue::from(*value)))
+        .map(|(name, value)| {
+            (
+                (*name).to_owned(),
+                ortho_config::FluentValue::from((*value).to_owned()),
+            )
+        })
         .collect::<HashMap<_, _>>();
     localizer.message(id, Some(&args), id)
 }

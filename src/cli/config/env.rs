@@ -23,10 +23,8 @@
 //! assert_eq!(value["quiet"], true);
 //! ```
 
-use std::ffi::OsStr;
-
-use ortho_config::serde_json::{Map, Value};
 use ortho_config::ScanEnvSource;
+use ortho_config::serde_json::{Map, Value};
 
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -51,9 +49,7 @@ const SUFFIXES: [(&str, &str); 6] = [
 /// Returns an invocation error naming the variable when it carries the prefix
 /// with an unrecognised suffix, is not UTF-8, or holds a value that fails the
 /// shared checks.
-pub(crate) fn layer(
-    scan: &dyn ScanEnvSource,
-) -> Result<Value, InvocationError> {
+pub(crate) fn layer(scan: &dyn ScanEnvSource) -> Result<Value, InvocationError> {
     let mut table = Map::new();
     for (name, value) in scan.scan() {
         let Some(name) = name.to_str() else {
@@ -62,16 +58,17 @@ pub(crate) fn layer(
         let Some(suffix) = name.strip_prefix(PREFIX) else {
             continue;
         };
-        let Some(&(_, key)) = SUFFIXES.iter().find(|(suffix_name, _)| *suffix_name == suffix) else {
+        let Some(&(_, key)) = SUFFIXES
+            .iter()
+            .find(|(suffix_name, _)| *suffix_name == suffix)
+        else {
             return Err(InvocationError::EnvUnknownVariable {
                 variable: name.to_owned(),
             });
         };
-        let text = value
-            .to_str()
-            .ok_or_else(|| InvocationError::EnvNonUtf8 {
-                variable: name.to_owned(),
-            })?;
+        let text = value.to_str().ok_or_else(|| InvocationError::EnvNonUtf8 {
+            variable: name.to_owned(),
+        })?;
         table.insert(key.to_owned(), checked_value(name, key, text)?);
     }
     Ok(Value::Object(table))
@@ -114,28 +111,4 @@ fn checked_value(name: &str, key: &str, text: &str) -> Result<Value, InvocationE
             variable: format!("{PREFIX}{other}"),
         }),
     }
-}
-
-/// Reads the accepted variable names, for messages and tests.
-///
-/// # Examples
-///
-/// ```ignore
-/// use mdast_check::cli::config::env::accepted_variables;
-///
-/// assert!(accepted_variables().contains(&"MDAST_CHECK_CMDS_VALIDATE_QUIET"));
-/// ```
-#[must_use]
-pub(crate) fn accepted_variables() -> Vec<String> {
-    SUFFIXES
-        .iter()
-        .map(|(suffix, _)| format!("{PREFIX}{suffix}"))
-        .collect()
-}
-
-/// Returns whether a name carries the exact configuration prefix.
-#[must_use]
-pub(crate) fn has_prefix(name: &OsStr) -> bool {
-    name.to_str()
-        .is_some_and(|name| name.starts_with(PREFIX))
 }

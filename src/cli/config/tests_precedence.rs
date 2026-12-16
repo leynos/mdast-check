@@ -1,19 +1,14 @@
 //! Precedence tests: the merge order against an independent oracle.
 
-use ortho_config::declarative::MergeComposer;
 use ortho_config::DeclarativeMerge;
-use rstest::rstest;
+use ortho_config::declarative::MergeComposer;
 
 use super::tests_fixtures::{parse_args, temp_dir, write_config};
 use super::{Sources, ValidateConfig, defaults_layer, resolve};
-use crate::app::settings::OutputFormat;
+use crate::app::settings::{DocumentSource, OutputFormat};
 
 /// The precedence oracle: later layers win for every key that defines it.
-fn oracle(
-    file: &[(String, String)],
-    env: &[(String, String)],
-    cli: &[(String, String)],
-) -> String {
+fn oracle(file: &[(String, String)], env: &[(String, String)], cli: &[(String, String)]) -> String {
     for layer in [cli, env, file] {
         if let Some((_, value)) = layer.iter().find(|(key, _)| key == "format") {
             return value.clone();
@@ -54,9 +49,12 @@ fn precedence_matches_oracle() {
         );
         composer.push_cli(cli_layer);
 
-        let merged = ValidateConfig::merge_from_layers(composer.layers())
-            .expect("the layers merge");
-        let actual = merged.format.clone().unwrap_or_else(|| String::from("human"));
+        let merged =
+            ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
+        let actual = merged
+            .format
+            .clone()
+            .unwrap_or_else(|| String::from("human"));
         let file_pairs: Vec<(String, String)> = file_value
             .map(|value| vec![(String::from("format"), value.to_owned())])
             .unwrap_or_default();
@@ -85,8 +83,7 @@ fn absent_layers_do_not_override_a_file_boolean() {
     );
     composer.push_environment(ortho_config::serde_json::json!({}));
     composer.push_cli(ortho_config::serde_json::json!({}));
-    let merged =
-        ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
+    let merged = ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
     assert_eq!(
         merged.quiet,
         Some(true),
@@ -132,8 +129,7 @@ fn resolved_settings_are_typed() {
         "max_errors must reach the report options"
     );
     assert_eq!(
-        resolved.input.schema_format,
-        None,
+        resolved.input.schema_format, None,
         "schema_format stays unset so it can be inferred later"
     );
     assert_eq!(

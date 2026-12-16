@@ -179,7 +179,11 @@ fn input_requires_schema() {
 #[test]
 fn relative_schema_paths_resolve_against_their_file() {
     let (_dir, root) = temp_dir();
-    let config = write_config(&root, "mdast-check.toml", "[cmds.validate]\nschema = \"s.json\"\n");
+    let config = write_config(
+        &root,
+        "mdast-check.toml",
+        "[cmds.validate]\nschema = \"s.json\"\n",
+    );
     let argv = vec![
         "mdast-check".to_owned(),
         "validate".to_owned(),
@@ -198,7 +202,9 @@ fn relative_schema_paths_resolve_against_their_file() {
         },
     )
     .expect("the configuration resolves");
-    let expected = root.canonicalize_utf8().expect("the temporary path canonicalizes");
+    let expected = root
+        .canonicalize_utf8()
+        .expect("the temporary path canonicalizes");
     assert_eq!(
         resolved.input.schema.as_std_path(),
         expected.join("s.json").as_std_path(),
@@ -294,8 +300,7 @@ fn unknown_keys_are_rejected(#[case] contents: &str, #[case] key: &str) {
 #[test]
 fn misspelt_environment_variable_is_rejected() {
     let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_FAILFAST", "true");
-    let error =
-        super::env::layer(&env).expect_err("a misspelt variable is rejected");
+    let error = super::env::layer(&env).expect_err("a misspelt variable is rejected");
     let InvocationError::EnvUnknownVariable { variable } = &error else {
         panic!("expected an unknown-variable error, got {error:?}");
     };
@@ -340,4 +345,3 @@ fn schema_with_a_comma_is_accepted() {
         "the direct scan must not split on commas"
     );
 }
-

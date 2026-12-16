@@ -32,9 +32,9 @@ pub(crate) mod catalogue;
 pub(crate) mod locale;
 pub(crate) mod localizer;
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 pub(crate) mod pseudo;
+#[cfg(test)]
+mod tests;
 
 pub use catalogue::{CatalogueError, Catalogues};
 pub use locale::resolve_locale;

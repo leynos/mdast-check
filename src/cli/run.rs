@@ -122,9 +122,7 @@ where
 
     match parse(args, localizer.as_ref()) {
         Ok(Parsed::Display { text }) => display(text, &mut *context.streams.stdout),
-        Ok(Parsed::Validate { args }) => {
-            validate_and_report(&args, context, localizer.as_ref())
-        }
+        Ok(Parsed::Validate { args }) => validate_and_report(&args, context, localizer.as_ref()),
         Err(error) => {
             let _ = write_diagnostic(&mut *context.streams.stderr, error, localizer.as_ref());
             RunOutcome::InvalidInvocation
@@ -137,7 +135,9 @@ enum Parsed {
     /// A help or version request, whose localized text is ready to print.
     Display { text: String },
     /// A `validate` invocation.
-    Validate { args: Box<crate::cli::args::ValidateArgs> },
+    Validate {
+        args: Box<crate::cli::args::ValidateArgs>,
+    },
 }
 
 /// Parses the arguments, localizing help, version, and errors.
@@ -173,7 +173,8 @@ pub(crate) fn localized_command(localizer: &dyn ortho_config::Localizer) -> clap
     let usage = render(localizer, MessageId::HelpHeadingUsage);
     let options = render(localizer, MessageId::HelpHeadingOptions);
     let commands = render(localizer, MessageId::HelpHeadingCommands);
-    let template = format!("{{about-with-newline}}\n{usage} {{usage}}\n\n{{all-args}}{{after-help}}");
+    let template =
+        format!("{{about-with-newline}}\n{usage} {{usage}}\n\n{{all-args}}{{after-help}}");
     let mut command = <Cli as clap::CommandFactory>::command();
     command = apply_headings(command, &template, &options, &commands);
     for subcommand in command.get_subcommands_mut() {
@@ -247,10 +248,7 @@ fn validate_and_report(
 }
 
 /// Calls the pipeline and maps its result to an outcome.
-fn pipeline_outcome(
-    pipeline: &dyn ValidationPipeline,
-    resolved: &config::Resolved,
-) -> RunOutcome {
+fn pipeline_outcome(pipeline: &dyn ValidationPipeline, resolved: &config::Resolved) -> RunOutcome {
     match pipeline.validate(&resolved.input) {
         Ok(crate::app::pipeline::Verdict::Valid) => RunOutcome::Success,
         Ok(crate::app::pipeline::Verdict::Invalid) => RunOutcome::ValidationFailed,
@@ -315,4 +313,3 @@ fn render_with_arguments(
         .collect();
     render_with(localizer, message, &borrowed)
 }
-

@@ -10,11 +10,11 @@ mod support;
 
 use std::cell::RefCell;
 
-use mdast_check::Catalogues;
 use mdast_check::app::pipeline::{
     InternalFailureKind, PipelineFailure, ValidationPipeline, Verdict,
 };
 use mdast_check::app::settings::{DocumentSource, ValidationInput};
+use mdast_check::cli::Catalogues;
 use mdast_check::cli::{RunContext, Streams, run};
 use mdast_check::outcome::RunOutcome;
 use ortho_config::MapEnv;

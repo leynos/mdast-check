@@ -61,13 +61,12 @@ pub(crate) fn layers(
         return Ok(Vec::new());
     };
     let path = absolute_config_path(config, env)?;
-    let chain = load_config_file_as_chain(path.as_std_path()).map_err(|error| {
-        InvocationError::Config {
+    let chain =
+        load_config_file_as_chain(path.as_std_path()).map_err(|error| InvocationError::Config {
             path: config.to_owned(),
             message: file_error_message(&error),
             detail: Some(error.to_string()),
-        }
-    })?;
+        })?;
     let Some(chain) = chain else {
         return Err(InvocationError::Config {
             path: config.to_owned(),
@@ -83,21 +82,16 @@ pub(crate) fn layers(
 }
 
 /// Resolves a relative `--config` against the injected working directory.
-fn absolute_config_path(
-    config: &str,
-    env: &dyn EnvSource,
-) -> Result<Utf8PathBuf, InvocationError> {
+fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf, InvocationError> {
     let path = Utf8Path::new(config);
     if path.is_absolute() {
         return Ok(path.to_owned());
     }
-    let current = env
-        .current_dir()
-        .map_err(|error| InvocationError::Config {
-            path: config.to_owned(),
-            message: MessageId::ConfigFileMissing,
-            detail: Some(error.to_string()),
-        })?;
+    let current = env.current_dir().map_err(|error| InvocationError::Config {
+        path: config.to_owned(),
+        message: MessageId::ConfigFileMissing,
+        detail: Some(error.to_string()),
+    })?;
     Utf8PathBuf::from_path_buf(current)
         .map(|dir| dir.join(path))
         .map_err(|_| InvocationError::EnvNonUtf8 {
@@ -188,10 +182,7 @@ pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: Utf8PathBuf) -> 
 ///
 /// Each key is checked by the same function the command line and the
 /// environment use, so a spelling accepted in one source is accepted in all.
-fn check_values(
-    table: Map<String, Value>,
-    path: &Utf8Path,
-) -> Result<Value, InvocationError> {
+fn check_values(table: Map<String, Value>, path: &Utf8Path) -> Result<Value, InvocationError> {
     let parsed: StrictValidate = ortho_config::serde_json::from_value(Value::Object(table))
         .map_err(|error| InvocationError::Config {
             path: path.to_string(),
@@ -243,7 +234,10 @@ fn check_schema_format(
     };
     match crate::cli::values::check_schema_format(format) {
         crate::cli::values::ParsedValue::Ok(parsed) => {
-            checked.insert("schema_format".to_owned(), Value::String(parsed.as_str().to_owned()));
+            checked.insert(
+                "schema_format".to_owned(),
+                Value::String(parsed.as_str().to_owned()),
+            );
             Ok(())
         }
         crate::cli::values::ParsedValue::Invalid(message) => {
@@ -263,7 +257,10 @@ fn check_format(
     };
     match crate::cli::values::check_format(format) {
         crate::cli::values::ParsedValue::Ok(parsed) => {
-            checked.insert("format".to_owned(), Value::String(parsed.as_str().to_owned()));
+            checked.insert(
+                "format".to_owned(),
+                Value::String(parsed.as_str().to_owned()),
+            );
             Ok(())
         }
         crate::cli::values::ParsedValue::Invalid(message) => {
@@ -296,12 +293,7 @@ fn check_max_errors(
 }
 
 /// Reports a file value that failed its check.
-fn value_error(
-    path: &Utf8Path,
-    key: &str,
-    value: &str,
-    message: MessageId,
-) -> InvocationError {
+fn value_error(path: &Utf8Path, key: &str, value: &str, message: MessageId) -> InvocationError {
     InvocationError::Value {
         key: format!("{path}: {key}"),
         value: value.to_owned(),
@@ -377,4 +369,3 @@ impl StrictValidate {
         table
     }
 }
-

@@ -108,7 +108,11 @@ fn pipeline_outcomes_map_to_exit_codes(
         outcome, expected,
         "pipeline result must map to {expected:?}"
     );
-    assert_eq!(pipeline.calls(), 1, "the pipeline must be called exactly once");
+    assert_eq!(
+        pipeline.calls(),
+        1,
+        "the pipeline must be called exactly once"
+    );
 }
 
 /// Help is printed on standard output and the pipeline is not called.
@@ -117,12 +121,8 @@ fn pipeline_outcomes_map_to_exit_codes(
 #[case::validate(&["mdast-check", "validate", "--help"], "--max-errors")]
 fn help_goes_to_stdout(#[case] argv: &[&str], #[case] expected: &str) {
     let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
-    let (outcome, stdout, stderr) = run_args(
-        argv,
-        &pipeline,
-        &MapEnv::new(),
-        &Catalogues::shipped(),
-    );
+    let (outcome, stdout, stderr) =
+        run_args(argv, &pipeline, &MapEnv::new(), &Catalogues::shipped());
     assert_eq!(outcome, RunOutcome::Success, "help exits 0");
     assert!(
         stdout.contains(expected),
@@ -194,18 +194,17 @@ fn invocation_errors_exit_2_without_calling_the_pipeline(
     #[case] expected: &str,
 ) {
     let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
-    let (outcome, stdout, stderr) = run_args(
-        argv,
-        &pipeline,
-        &MapEnv::new(),
-        &Catalogues::shipped(),
-    );
+    let (outcome, stdout, stderr) =
+        run_args(argv, &pipeline, &MapEnv::new(), &Catalogues::shipped());
     assert_eq!(
         outcome,
         RunOutcome::InvalidInvocation,
         "an invocation error exits 2"
     );
-    assert!(stdout.is_empty(), "an invocation error writes nothing to stdout");
+    assert!(
+        stdout.is_empty(),
+        "an invocation error writes nothing to stdout"
+    );
     assert!(
         stderr.contains(expected),
         "standard error must mention {expected}, got {stderr}"
@@ -271,9 +270,7 @@ fn observed_error_kinds_have_catalogue_entries() {
 }
 
 /// Argument tokens for the robustness property.
-fn argument_tokens(
-    lengths: std::ops::Range<usize>,
-) -> impl Strategy<Value = Vec<&'static str>> {
+fn argument_tokens(lengths: std::ops::Range<usize>) -> impl Strategy<Value = Vec<&'static str>> {
     let pool = [
         "mdast-check",
         "validate",

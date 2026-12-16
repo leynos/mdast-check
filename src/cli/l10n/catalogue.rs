@@ -200,13 +200,12 @@ impl Catalogues {
 
 /// Parses one source, rejecting invalid Fluent or a duplicate identifier.
 fn validate_source(language: &LanguageIdentifier, source: &str) -> Result<(), CatalogueError> {
-    let resource = FluentResource::try_new(source.to_owned())
-        .map_err(|_| CatalogueError::Parse {
+    let resource =
+        FluentResource::try_new(source.to_owned()).map_err(|_| CatalogueError::Parse {
             language: language.clone(),
         })?;
-    let mut bundle = fluent_bundle::concurrent::FluentBundle::new_concurrent(vec![
-        language.clone(),
-    ]);
+    let mut bundle =
+        fluent_bundle::concurrent::FluentBundle::new_concurrent(vec![language.clone()]);
     bundle
         .add_resource(std::sync::Arc::new(resource))
         .map_err(|_| CatalogueError::Parse {

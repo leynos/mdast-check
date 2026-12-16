@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use ortho_config::langid;
 use rstest::rstest;
 
+use super::catalogue::{ENGLISH, JAPANESE};
 use super::pseudo::{LANGUAGE as PSEUDO_LANGUAGE, pseudo_locale_source};
 use super::{CatalogueError, Catalogues, MessageId, build_localizer, render, render_with};
-use super::catalogue::{ENGLISH, JAPANESE};
 
 /// Every shipped catalogue is valid Fluent.
 #[rstest]
@@ -50,10 +50,7 @@ fn every_message_renders(#[case] language: ortho_config::LanguageIdentifier) {
     let localizer = build_localizer(&language, &catalogues);
     for message in MessageId::ALL {
         let text = render(localizer.as_ref(), message);
-        assert!(
-            !text.is_empty(),
-            "{message:?} must render in {language}"
-        );
+        assert!(!text.is_empty(), "{message:?} must render in {language}");
         assert_ne!(
             text,
             message.as_str(),
@@ -80,10 +77,7 @@ fn japanese_messages_are_not_english() {
 #[case::missing_schema(MessageId::MissingSchema, "No schema given")]
 #[case::validation_unavailable(MessageId::ValidationUnavailable, "not implemented yet")]
 #[case::try_help(MessageId::TryHelp, "For more information")]
-fn english_messages_have_expected_text(
-    #[case] message: MessageId,
-    #[case] expected: &str,
-) {
+fn english_messages_have_expected_text(#[case] message: MessageId, #[case] expected: &str) {
     let catalogues = Catalogues::shipped();
     let localizer = build_localizer(&langid!("en"), &catalogues);
     let text = render(localizer.as_ref(), message);
@@ -176,10 +170,7 @@ fn pseudo_locale_covers_every_english_identifier() {
 fn pseudo_locale_renders_marked_messages() {
     let catalogues = Catalogues::from_sources(vec![
         (langid!("en"), ENGLISH.to_owned()),
-        (
-            langid!(PSEUDO_LANGUAGE),
-            pseudo_locale_source(ENGLISH),
-        ),
+        (langid!(PSEUDO_LANGUAGE), pseudo_locale_source(ENGLISH)),
     ])
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!(PSEUDO_LANGUAGE), &catalogues);
@@ -197,10 +188,7 @@ fn pseudo_locale_renders_marked_messages() {
 fn pseudo_locale_help_contains_no_english_clap_text() {
     let catalogues = Catalogues::from_sources(vec![
         (langid!("en"), ENGLISH.to_owned()),
-        (
-            langid!(PSEUDO_LANGUAGE),
-            pseudo_locale_source(ENGLISH),
-        ),
+        (langid!(PSEUDO_LANGUAGE), pseudo_locale_source(ENGLISH)),
     ])
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!(PSEUDO_LANGUAGE), &catalogues);

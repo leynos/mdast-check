@@ -139,7 +139,10 @@ impl InvocationError {
         match self {
             Self::Usage(_) | Self::MissingSchema => Vec::new(),
             Self::Value { key, value, .. } => {
-                vec![("key".to_owned(), key.clone()), ("value".to_owned(), value.clone())]
+                vec![
+                    ("key".to_owned(), key.clone()),
+                    ("value".to_owned(), value.clone()),
+                ]
             }
             Self::Config { path, detail, .. } => detail.as_ref().map_or_else(
                 || vec![("path".to_owned(), path.clone())],

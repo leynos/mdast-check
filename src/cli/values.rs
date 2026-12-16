@@ -133,8 +133,8 @@ pub fn check_non_empty(value: &str) -> ParsedValue<&str> {
 /// ```
 #[must_use]
 pub fn check_format(value: &str) -> ParsedValue<OutputFormat> {
-    OutputFormat::parse(value).map_or(
-        ParsedValue::Invalid(MessageId::ValueInvalidFormat),
+    OutputFormat::parse(value).map_or_else(
+        || ParsedValue::Invalid(MessageId::ValueInvalidFormat),
         ParsedValue::Ok,
     )
 }
@@ -159,8 +159,8 @@ pub fn check_format(value: &str) -> ParsedValue<OutputFormat> {
 /// ```
 #[must_use]
 pub fn check_schema_format(value: &str) -> ParsedValue<SchemaFormat> {
-    SchemaFormat::parse(value).map_or(
-        ParsedValue::Invalid(MessageId::ValueInvalidSchemaFormat),
+    SchemaFormat::parse(value).map_or_else(
+        || ParsedValue::Invalid(MessageId::ValueInvalidSchemaFormat),
         ParsedValue::Ok,
     )
 }
@@ -222,8 +222,8 @@ pub fn check_positive(value: &str) -> ParsedValue<NonZeroUsize> {
         .parse::<usize>()
         .ok()
         .and_then(NonZeroUsize::new)
-        .map_or(
-            ParsedValue::Invalid(MessageId::ValueNotPositive),
+        .map_or_else(
+            || ParsedValue::Invalid(MessageId::ValueNotPositive),
             ParsedValue::Ok,
         )
 }

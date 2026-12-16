@@ -41,11 +41,15 @@ use ortho_config::declarative::MergeComposer;
 use ortho_config::{DeclarativeMerge, EnvSource, OrthoConfig, ScanEnvSource};
 use serde::{Deserialize, Serialize};
 
-use crate::app::settings::{DocumentSource, OutputFormat, ReportOptions, SchemaFormat, ValidationInput};
+use crate::app::settings::{
+    DocumentSource, OutputFormat, ReportOptions, SchemaFormat, ValidationInput,
+};
 use crate::cli::args::ValidateArgs;
 use crate::cli::error::{InvocationError, ValueSource};
 use crate::cli::l10n::MessageId;
-use crate::cli::values::{ParsedValue, check_boolean, check_format, check_schema, check_schema_format};
+use crate::cli::values::{
+    ParsedValue, check_boolean, check_format, check_schema, check_schema_format,
+};
 
 /// The configuration keys, in the order this module checks them.
 pub(crate) const KEYS: [&str; 6] = [
@@ -155,8 +159,7 @@ pub(crate) fn resolve(
 /// nothing to the merge.
 fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, InvocationError> {
     let layer = CliLayer {
-        schema: check_string("--schema", args.schema.as_deref(), check_schema)?
-            .map(str::to_owned),
+        schema: check_string("--schema", args.schema.as_deref(), check_schema)?.map(str::to_owned),
         schema_format: check_string(
             "--schema-format",
             args.schema_format.as_deref(),
@@ -233,7 +236,10 @@ impl Resolved {
         let input = ValidationInput {
             document: DocumentSource::from_argument(document),
             schema: Utf8PathBuf::from(schema),
-            schema_format: merged.schema_format.as_deref().and_then(SchemaFormat::parse),
+            schema_format: merged
+                .schema_format
+                .as_deref()
+                .and_then(SchemaFormat::parse),
             fail_fast: merged.fail_fast.unwrap_or_default(),
         };
         let report = ReportOptions {
