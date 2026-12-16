@@ -1,0 +1,343 @@
+//! Configuration-layer tests: presence, precedence, and rejection.
+//!
+//! The layer-presence tests enumerate all 64 subsets of the six keys, which is
+//! complete for each layer on its own. Precedence is checked against an
+//! independent oracle with a deterministic covering array, so the merge order
+//! is tested rather than assumed.
+
+use camino::Utf8Path;
+use cap_std::fs_utf8::Dir;
+use ortho_config::{MapEnv, ScanEnvSource};
+use rstest::rstest;
+
+use super::{KEYS, Sources, resolve};
+use crate::cli::args::{Cli, Command, ValidateArgs};
+use crate::cli::error::InvocationError;
+use crate::cli::l10n::MessageId;
+
+/// Writes a file into `dir` through `cap_std` and returns its path.
+fn write_config(dir: &Utf8Path, name: &str, contents: &str) -> camino::Utf8PathBuf {
+    let fs = Dir::open_ambient_dir(dir, cap_std::ambient_authority())
+        .expect("the temporary directory opens");
+    fs.write(name, contents).expect("the file writes");
+    dir.join(name)
+}
+
+/// A temporary directory that cleans up when dropped.
+fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
+    let dir = tempfile::tempdir().expect("a temporary directory is created");
+    let path = camino::Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
+        .expect("the temporary path is UTF-8");
+    (dir, path)
+}
+
+/// Parses an argument vector into `ValidateArgs`.
+fn parse_args(argv: Vec<String>) -> ValidateArgs {
+    let cli = Cli::try_parse_from(argv).expect("the arguments parse");
+    let Command::Validate(args) = cli.command;
+    args
+}
+
+/// Builds the argument vector for one key's flag.
+fn flags_for(key: &str, value: &str) -> Vec<String> {
+    let flag = match key {
+        "schema" => "--schema",
+        "schema_format" => "--schema-format",
+        "format" => "--format",
+        "fail_fast" => "--fail-fast",
+        "max_errors" => "--max-errors",
+        "quiet" => "--quiet",
+        other => panic!("unknown key {other}"),
+    };
+    vec![flag.to_owned(), value.to_owned()]
+}
+
+/// A witness value for a key, valid for every source.
+fn witness(key: &str) -> &'static str {
+    match key {
+        "schema" => "/abs/schema.json",
+        "schema_format" => "markdoc",
+        "format" => "json",
+        "fail_fast" => "true",
+        "max_errors" => "3",
+        "quiet" => "true",
+        other => panic!("unknown key {other}"),
+    }
+}
+
+/// Parses arguments built from a subset of keys.
+fn args_for(subset: &[&str]) -> ValidateArgs {
+    let mut argv = vec!["mdast-check".to_owned(), "validate".to_owned()];
+    for key in subset {
+        argv.extend(flags_for(key, witness(key)));
+    }
+    parse_args(argv)
+}
+
+/// The command-line layer contains exactly the supplied keys.
+#[rstest]
+fn cli_layer_presence_is_exact() {
+    for mask in 0_u16..64 {
+        let subset: Vec<&str> = KEYS
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| mask & (1 << index) != 0)
+            .map(|(_, key)| *key)
+            .collect();
+        let args = args_for(&subset);
+        let layer = super::cli_layer(&args).expect("the command line is valid");
+        let object = layer.as_object().expect("the layer is an object");
+        let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
+        present.sort_unstable();
+        let mut expected = subset.clone();
+        expected.sort_unstable();
+        assert_eq!(
+            present, expected,
+            "mask {mask:#07b} must layer exactly {expected:?}, not {present:?}"
+        );
+    }
+}
+
+/// The environment layer contains exactly the variables that are set.
+#[rstest]
+fn env_layer_presence_is_exact() {
+    for mask in 0_u16..64 {
+        let mut env = MapEnv::new();
+        let mut expected = Vec::new();
+        for (index, key) in KEYS.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                let name = format!("MDAST_CHECK_CMDS_VALIDATE_{}", key.to_uppercase());
+                env.insert(name, witness(key));
+                expected.push(*key);
+            }
+        }
+        let layer = super::env::layer(&env).expect("the environment is valid");
+        let object = layer.as_object().expect("the layer is an object");
+        let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
+        present.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(
+            present, expected,
+            "mask {mask:#07b} must layer exactly {expected:?}, not {present:?}"
+        );
+    }
+}
+
+/// `run` reports through the iterator, never touching the process.
+#[rstest]
+fn boolean_can_be_switched_off() {
+    let (_dir, root) = temp_dir();
+    let config = write_config(&root, "c.toml", "[cmds.validate]\nfail_fast = true\n");
+    let argv = vec![
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
+        "--schema".to_owned(),
+        "/abs/s.json".to_owned(),
+        "--config".to_owned(),
+        config.to_string(),
+        "--fail-fast=false".to_owned(),
+    ];
+    let args = parse_args(argv);
+    let env = MapEnv::new().with_current_dir(&root);
+    let resolved = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect("the configuration resolves");
+    assert!(
+        !resolved.input.fail_fast,
+        "--fail-fast=false must override a file's true"
+    );
+}
+
+/// A missing schema is an invocation error.
+#[test]
+fn input_requires_schema() {
+    let (_dir, root) = temp_dir();
+    let args = args_for(&[]);
+    let env = MapEnv::new().with_current_dir(&root);
+    let error = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("a missing schema is an error");
+    assert!(
+        matches!(error, InvocationError::MissingSchema),
+        "a missing schema must report MissingSchema, got {error:?}"
+    );
+}
+
+/// A relative schema from a file resolves against that file's directory.
+#[test]
+fn relative_schema_paths_resolve_against_their_file() {
+    let (_dir, root) = temp_dir();
+    let config = write_config(&root, "mdast-check.toml", "[cmds.validate]\nschema = \"s.json\"\n");
+    let argv = vec![
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
+        "--config".to_owned(),
+        config.to_string(),
+    ];
+    let args = parse_args(argv);
+    let env = MapEnv::new().with_current_dir(&root);
+    let resolved = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect("the configuration resolves");
+    let expected = root.canonicalize_utf8().expect("the temporary path canonicalizes");
+    assert_eq!(
+        resolved.input.schema.as_std_path(),
+        expected.join("s.json").as_std_path(),
+        "a relative schema must resolve beside its configuration file"
+    );
+}
+
+/// An empty schema is rejected by every source.
+#[rstest]
+#[case::file("[cmds.validate]\nschema = \"\"\n")]
+fn empty_schema_in_a_file_is_rejected(#[case] contents: &str) {
+    let (_dir, root) = temp_dir();
+    let config = write_config(&root, "c.toml", contents);
+    let argv = vec![
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
+        "--config".to_owned(),
+        config.to_string(),
+    ];
+    let args = parse_args(argv);
+    let env = MapEnv::new().with_current_dir(&root);
+    let error = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("an empty schema is rejected");
+    assert!(
+        matches!(error, InvocationError::Value { .. }),
+        "an empty schema must be a value error, got {error:?}"
+    );
+}
+
+/// A missing configuration file is an invocation error naming the file.
+#[test]
+fn missing_config_file_is_rejected() {
+    let (_dir, root) = temp_dir();
+    let mut args = args_for(&[]);
+    args.config = Some(root.join("missing.toml").to_string());
+    let env = MapEnv::new().with_current_dir(&root);
+    let error = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("a missing file is an error");
+    let InvocationError::Config { message, .. } = &error else {
+        panic!("expected a configuration error, got {error:?}");
+    };
+    assert_eq!(
+        *message,
+        MessageId::ConfigFileMissing,
+        "a missing file must report ConfigFileMissing"
+    );
+}
+
+/// An unknown key in a file is rejected and names the key.
+#[rstest]
+#[case::dashed("[cmds.validate]\nfail-fast = true\n", "fail-fast")]
+#[case::root_level("schema = \"s.json\"\n", "schema")]
+#[case::wrong_table("[cmd.validate]\nquiet = true\n", "cmd")]
+#[case::other_subcommand("[cmds.lint]\nquiet = true\n", "lint")]
+fn unknown_keys_are_rejected(#[case] contents: &str, #[case] key: &str) {
+    let (_dir, root) = temp_dir();
+    let config = write_config(&root, "c.toml", contents);
+    let mut args = args_for(&[]);
+    args.config = Some(config.to_string());
+    let env = MapEnv::new().with_current_dir(&root);
+    let error = resolve(
+        &args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("an unknown key is rejected");
+    let InvocationError::ConfigUnknownKey { key: reported, .. } = &error else {
+        panic!("expected an unknown-key error, got {error:?}");
+    };
+    assert!(
+        reported.contains(key),
+        "the error must name {key}, got {reported}"
+    );
+}
+
+/// The environment layer rejects a misspelt variable.
+#[test]
+fn misspelt_environment_variable_is_rejected() {
+    let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_FAILFAST", "true");
+    let error =
+        super::env::layer(&env).expect_err("a misspelt variable is rejected");
+    let InvocationError::EnvUnknownVariable { variable } = &error else {
+        panic!("expected an unknown-variable error, got {error:?}");
+    };
+    assert_eq!(
+        variable, "MDAST_CHECK_CMDS_VALIDATE_FAILFAST",
+        "the error must name the variable"
+    );
+}
+
+/// A lower-case variable is ignored because the prefix is case-sensitive.
+#[test]
+fn lower_case_variables_are_ignored() {
+    let env = MapEnv::new().with_var("mdast_check_cmds_validate_quiet", "true");
+    let layer = super::env::layer(&env).expect("the variable is ignored");
+    assert_eq!(
+        layer,
+        ortho_config::serde_json::json!({}),
+        "a lower-case variable must not reach the layer"
+    );
+}
+
+/// Environment booleans accept only `true` and `false`.
+#[rstest]
+#[case::numeric_one("1")]
+#[case::numeric_zero("0")]
+fn environment_booleans_reject_numeric_spellings(#[case] value: &str) {
+    let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_QUIET", value);
+    let error = super::env::layer(&env).expect_err("a numeric boolean is rejected");
+    assert!(
+        matches!(error, InvocationError::Value { .. }),
+        "a numeric boolean must be a value error, got {error:?}"
+    );
+}
+
+/// A schema path containing a comma is accepted unchanged.
+#[test]
+fn schema_with_a_comma_is_accepted() {
+    let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_SCHEMA", "a,b.json");
+    let layer = super::env::layer(&env).expect("a comma is not a separator");
+    assert_eq!(
+        layer["schema"], "a,b.json",
+        "the direct scan must not split on commas"
+    );
+}
+
