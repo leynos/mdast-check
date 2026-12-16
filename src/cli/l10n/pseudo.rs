@@ -25,9 +25,6 @@
 //! # }
 //! ```
 
-/// The private-use language subtag the pseudo-locale uses.
-pub(crate) const LANGUAGE: &str = "qaa";
-
 /// Generates pseudo-locale Fluent source from English Fluent source.
 ///
 /// Message ids, comments, and blank lines are preserved so the pseudo catalogue

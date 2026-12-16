@@ -21,7 +21,7 @@ use ortho_config::MapEnv;
 use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 
-use support::pseudo_locale::{LANGUAGE as PSEUDO_LANGUAGE, pseudo_locale_source};
+use support::pseudo_locale::pseudo_locale_source;
 
 /// The error type a step reports.
 type StepError = Box<dyn std::error::Error>;
@@ -106,10 +106,7 @@ fn catalogues_for(pseudo: bool) -> Result<Catalogues, StepError> {
     let english = english_source()?;
     Catalogues::from_sources(vec![
         (ortho_config::langid!("en"), english.clone()),
-        (
-            ortho_config::langid!(PSEUDO_LANGUAGE),
-            pseudo_locale_source(&english),
-        ),
+        (ortho_config::langid!("qaa"), pseudo_locale_source(&english)),
     ])
     .map_err(Into::into)
 }

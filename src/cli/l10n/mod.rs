@@ -47,7 +47,7 @@ pub use localizer::{build_localizer, render, render_with};
 /// identifiers (`mdast-check-about`, `mdast-check-validate-args-<arg>-help`,
 /// and so on) are recorded by the localization tests rather than enumerated
 /// here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MessageId {
     /// `schema` was empty.
     ValueEmpty,

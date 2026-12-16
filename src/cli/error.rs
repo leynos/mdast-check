@@ -132,33 +132,24 @@ impl InvocationError {
     /// };
     /// assert_eq!(
     ///     error.arguments(),
-    ///     vec![("variable".to_owned(), "MDAST_CHECK_CMDS_VALIDATE_SCHEMA".to_owned())],
+    ///     vec![("variable", "MDAST_CHECK_CMDS_VALIDATE_SCHEMA".to_owned())],
     /// );
     /// ```
-    pub(crate) fn arguments(&self) -> Vec<(String, String)> {
+    pub(crate) fn arguments(&self) -> Vec<(&'static str, String)> {
         match self {
             Self::Usage(_) | Self::MissingSchema => Vec::new(),
             Self::Value { key, value, .. } => {
-                vec![
-                    ("key".to_owned(), key.clone()),
-                    ("value".to_owned(), value.clone()),
-                ]
+                vec![("key", key.clone()), ("value", value.clone())]
             }
             Self::Config { path, detail, .. } => detail.as_ref().map_or_else(
-                || vec![("path".to_owned(), path.clone())],
-                |detail| {
-                    vec![
-                        ("path".to_owned(), path.clone()),
-                        ("detail".to_owned(), detail.clone()),
-                    ]
-                },
+                || vec![("path", path.clone())],
+                |detail| vec![("path", path.clone()), ("detail", detail.clone())],
             ),
-            Self::ConfigUnknownKey { path, key } => vec![
-                ("path".to_owned(), path.clone()),
-                ("key".to_owned(), key.clone()),
-            ],
+            Self::ConfigUnknownKey { path, key } => {
+                vec![("path", path.clone()), ("key", key.clone())]
+            }
             Self::EnvUnknownVariable { variable } | Self::EnvNonUtf8 { variable } => {
-                vec![("variable".to_owned(), variable.clone())]
+                vec![("variable", variable.clone())]
             }
         }
     }
@@ -199,10 +190,7 @@ mod tests {
         assert_eq!(error.message(), Some(MessageId::ValueInvalidFormat));
         assert_eq!(
             error.arguments(),
-            vec![
-                ("key".to_owned(), "--format".to_owned()),
-                ("value".to_owned(), "xml".to_owned()),
-            ],
+            vec![("key", "--format".to_owned()), ("value", "xml".to_owned()),],
             "a value error interpolates its key and value"
         );
     }
@@ -217,7 +205,7 @@ mod tests {
         };
         assert_eq!(
             without.arguments(),
-            vec![("path".to_owned(), "c.toml".to_owned())],
+            vec![("path", "c.toml".to_owned())],
             "a detail-free message interpolates only the path"
         );
 
@@ -229,8 +217,8 @@ mod tests {
         assert_eq!(
             with.arguments(),
             vec![
-                ("path".to_owned(), "c.toml".to_owned()),
-                ("detail".to_owned(), "expected `=`".to_owned()),
+                ("path", "c.toml".to_owned()),
+                ("detail", "expected `=`".to_owned()),
             ],
             "a detailed message interpolates the detail"
         );

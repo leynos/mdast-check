@@ -6,7 +6,7 @@ use ortho_config::langid;
 use rstest::rstest;
 
 use super::catalogue::{ENGLISH, JAPANESE};
-use super::pseudo::{LANGUAGE as PSEUDO_LANGUAGE, pseudo_locale_source};
+use super::pseudo::pseudo_locale_source;
 use super::{CatalogueError, Catalogues, MessageId, build_localizer, render, render_with};
 
 /// Every shipped catalogue is valid Fluent.
@@ -148,14 +148,14 @@ fn pseudo_locale_covers_every_english_identifier() {
     let pseudo = pseudo_locale_source(ENGLISH);
     let catalogues = Catalogues::from_sources(vec![
         (langid!("en"), ENGLISH.to_owned()),
-        (langid!(PSEUDO_LANGUAGE), pseudo),
+        (langid!("qaa"), pseudo),
     ])
     .expect("the pseudo catalogue is valid");
     let english = catalogues
         .defined_message_ids(&langid!("en"))
         .expect("English is shipped");
     let pseudo_ids = catalogues
-        .defined_message_ids(&langid!(PSEUDO_LANGUAGE))
+        .defined_message_ids(&langid!("qaa"))
         .expect("the pseudo catalogue is registered");
     let english_set: BTreeSet<MessageId> = english.into_iter().collect();
     let pseudo_set: BTreeSet<MessageId> = pseudo_ids.into_iter().collect();
@@ -170,10 +170,10 @@ fn pseudo_locale_covers_every_english_identifier() {
 fn pseudo_locale_renders_marked_messages() {
     let catalogues = Catalogues::from_sources(vec![
         (langid!("en"), ENGLISH.to_owned()),
-        (langid!(PSEUDO_LANGUAGE), pseudo_locale_source(ENGLISH)),
+        (langid!("qaa"), pseudo_locale_source(ENGLISH)),
     ])
     .expect("the pseudo catalogue is valid");
-    let localizer = build_localizer(&langid!(PSEUDO_LANGUAGE), &catalogues);
+    let localizer = build_localizer(&langid!("qaa"), &catalogues);
     for message in MessageId::ALL {
         let text = render(localizer.as_ref(), message);
         assert!(
@@ -188,11 +188,11 @@ fn pseudo_locale_renders_marked_messages() {
 fn pseudo_locale_help_contains_no_english_clap_text() {
     let catalogues = Catalogues::from_sources(vec![
         (langid!("en"), ENGLISH.to_owned()),
-        (langid!(PSEUDO_LANGUAGE), pseudo_locale_source(ENGLISH)),
+        (langid!("qaa"), pseudo_locale_source(ENGLISH)),
     ])
     .expect("the pseudo catalogue is valid");
-    let localizer = build_localizer(&langid!(PSEUDO_LANGUAGE), &catalogues);
-    let localized = crate::cli::run::localized_command(localizer.as_ref());
+    let localizer = build_localizer(&langid!("qaa"), &catalogues);
+    let mut localized = crate::cli::run::localized_command(localizer.as_ref());
     let help = localized.render_help().to_string();
     for token in ["Usage:", "Options:", "Commands:", "Print help"] {
         assert!(

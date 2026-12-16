@@ -212,8 +212,8 @@ fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
 /// Only the first line is localized by `ortho_config`; the tail is `clap`'s
 /// usage block followed by "For more information, try '--help'.".
 fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
-    let mut lines = error.to_string().lines();
-    let message = lines.next().unwrap_or_default().to_owned();
+    let rendered = error.to_string();
+    let message = rendered.lines().next().unwrap_or_default().to_owned();
     format!("{message}\n{}\n", render(localizer, MessageId::TryHelp))
 }
 
@@ -301,15 +301,18 @@ fn diagnostic(error: &InvocationError, localizer: &dyn ortho_config::Localizer) 
     format!("error: {message}\n")
 }
 
-/// Renders a catalogue message with owned interpolation arguments.
+/// Renders a catalogue message with owned interpolation values.
+///
+/// The argument names are static literals, as `LocalizationArgs` requires, and
+/// the values stay borrowed here because `render_with` copies them.
 fn render_with_arguments(
     localizer: &dyn ortho_config::Localizer,
     message: MessageId,
-    arguments: &[(String, String)],
+    arguments: &[(&'static str, String)],
 ) -> String {
-    let borrowed: Vec<(&str, &str)> = arguments
+    let borrowed: Vec<(&'static str, &str)> = arguments
         .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .map(|(name, value)| (*name, value.as_str()))
         .collect();
     render_with(localizer, message, &borrowed)
 }

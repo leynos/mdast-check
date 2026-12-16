@@ -133,20 +133,17 @@ pub fn render(localizer: &dyn Localizer, message: MessageId) -> String {
 pub fn render_with(
     localizer: &dyn Localizer,
     message: MessageId,
-    arguments: &[(&str, &str)],
+    arguments: &[(&'static str, &str)],
 ) -> String {
     let id = message.as_str();
     if arguments.is_empty() {
         return localizer.message(id, None, id);
     }
+    // `LocalizationArgs<'static>` keys are `&'static str`, so the names must be
+    // static literals; the values own their text, so a borrowed value is copied.
     let args: LocalizationArgs<'static> = arguments
         .iter()
-        .map(|(name, value)| {
-            (
-                (*name).to_owned(),
-                ortho_config::FluentValue::from((*value).to_owned()),
-            )
-        })
+        .map(|(name, value)| (*name, ortho_config::FluentValue::from((*value).to_owned())))
         .collect::<HashMap<_, _>>();
     localizer.message(id, Some(&args), id)
 }

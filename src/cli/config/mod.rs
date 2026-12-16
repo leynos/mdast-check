@@ -38,7 +38,7 @@ mod tests_precedence;
 
 use camino::Utf8PathBuf;
 use ortho_config::declarative::MergeComposer;
-use ortho_config::{DeclarativeMerge, EnvSource, OrthoConfig, ScanEnvSource};
+use ortho_config::{EnvSource, OrthoConfig, ScanEnvSource};
 use serde::{Deserialize, Serialize};
 
 use crate::app::settings::{
@@ -159,7 +159,14 @@ pub(crate) fn resolve(
 /// nothing to the merge.
 fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, InvocationError> {
     let layer = CliLayer {
-        schema: check_string("--schema", args.schema.as_deref(), check_schema)?.map(str::to_owned),
+        schema: check_string(
+            "--schema",
+            args.schema.as_deref(),
+            |value| match check_schema(value) {
+                ParsedValue::Ok(schema) => ParsedValue::Ok(schema.to_owned()),
+                ParsedValue::Invalid(message) => ParsedValue::Invalid(message),
+            },
+        )?,
         schema_format: check_string(
             "--schema-format",
             args.schema_format.as_deref(),

@@ -7,6 +7,7 @@
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+use clap::Parser as _;
 use ortho_config::MapEnv;
 use proptest::prelude::*;
 use rstest::rstest;
@@ -228,13 +229,17 @@ fn missing_subcommand_exits_2() {
     assert_eq!(pipeline.calls(), 0, "the pipeline must not run");
 }
 
-/// The run always yields exactly one outcome and never panics.
+// The run always yields exactly one outcome and never panics.
 proptest! {
     #[test]
     fn run_always_yields_one_outcome(tokens in argument_tokens(0..8)) {
         let catalogues = Catalogues::shipped();
         let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
         let (outcome, _stdout, _stderr) = run_args(&tokens, &pipeline, &MapEnv::new(), &catalogues);
+        prop_assert!(
+            RunOutcome::ALL.contains(&outcome),
+            "the run yielded a defined outcome: {outcome:?}",
+        );
         let calls = pipeline.calls();
         prop_assert!(calls <= 1, "the pipeline ran {calls} times");
     }
@@ -271,7 +276,7 @@ fn observed_error_kinds_have_catalogue_entries() {
 
 /// Argument tokens for the robustness property.
 fn argument_tokens(lengths: std::ops::Range<usize>) -> impl Strategy<Value = Vec<&'static str>> {
-    let pool = [
+    const POOL: &[&str] = &[
         "mdast-check",
         "validate",
         "--document",
@@ -295,5 +300,5 @@ fn argument_tokens(lengths: std::ops::Range<usize>) -> impl Strategy<Value = Vec
         "junk",
         "",
     ];
-    prop::collection::vec(prop::sample::select(pool.as_slice()), lengths)
+    prop::collection::vec(prop::sample::select(POOL), lengths)
 }

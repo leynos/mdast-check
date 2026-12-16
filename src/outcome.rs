@@ -29,7 +29,7 @@
 /// Each variant maps to one process exit code through [`RunOutcome::exit_code`],
 /// and [`RunOutcome::ALL`] lists every variant so tests can check the table is
 /// complete and that the codes are pairwise distinct.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RunOutcome {
     /// The document satisfied the schema.
     Success,

@@ -7,7 +7,8 @@
 
 use camino::Utf8Path;
 use cap_std::fs_utf8::Dir;
-use ortho_config::{MapEnv, ScanEnvSource};
+use clap::Parser as _;
+use ortho_config::MapEnv;
 use rstest::rstest;
 
 use super::{KEYS, Sources, resolve};
@@ -16,7 +17,7 @@ use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 
 /// Writes a file into `dir` through `cap_std` and returns its path.
-fn write_config(dir: &Utf8Path, name: &str, contents: &str) -> camino::Utf8PathBuf {
+pub(super) fn write_config(dir: &Utf8Path, name: &str, contents: &str) -> camino::Utf8PathBuf {
     let fs = Dir::open_ambient_dir(dir, cap_std::ambient_authority())
         .expect("the temporary directory opens");
     fs.write(name, contents).expect("the file writes");
@@ -24,7 +25,7 @@ fn write_config(dir: &Utf8Path, name: &str, contents: &str) -> camino::Utf8PathB
 }
 
 /// A temporary directory that cleans up when dropped.
-fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
+pub(super) fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
     let dir = tempfile::tempdir().expect("a temporary directory is created");
     let path = camino::Utf8PathBuf::from_path_buf(dir.path().to_path_buf())
         .expect("the temporary path is UTF-8");
@@ -32,7 +33,7 @@ fn temp_dir() -> (tempfile::TempDir, camino::Utf8PathBuf) {
 }
 
 /// Parses an argument vector into `ValidateArgs`.
-fn parse_args(argv: Vec<String>) -> ValidateArgs {
+pub(super) fn parse_args(argv: Vec<String>) -> ValidateArgs {
     let cli = Cli::try_parse_from(argv).expect("the arguments parse");
     let Command::Validate(args) = cli.command;
     args

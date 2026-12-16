@@ -1,6 +1,6 @@
 //! Precedence tests: the merge order against an independent oracle.
 
-use ortho_config::DeclarativeMerge;
+use ortho_config::MapEnv;
 use ortho_config::declarative::MergeComposer;
 
 use super::tests_fixtures::{parse_args, temp_dir, write_config};

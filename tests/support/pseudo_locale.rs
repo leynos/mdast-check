@@ -5,9 +5,6 @@
 //! unit tests can live beside the production module and the integration tests
 //! can still inject the pseudo-locale through the public `Catalogues` seam.
 
-/// The private-use language subtag the pseudo-locale uses.
-pub const LANGUAGE: &str = "qaa";
-
 /// Generates pseudo-locale Fluent source from English Fluent source.
 pub fn pseudo_locale_source(english: &str) -> String {
     english
