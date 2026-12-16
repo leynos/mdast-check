@@ -298,7 +298,6 @@ fn value_error(path: &Utf8Path, key: &str, value: &str, message: MessageId) -> I
         key: format!("{path}: {key}"),
         value: value.to_owned(),
         message,
-        source: crate::cli::error::ValueSource::File,
     }
 }
 

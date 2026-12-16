@@ -22,17 +22,6 @@
 
 use crate::cli::l10n::MessageId;
 
-/// Where an invalid value came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ValueSource {
-    /// A command-line flag.
-    CommandLine,
-    /// An environment variable.
-    Environment,
-    /// A configuration file.
-    File,
-}
-
 /// A command-line or configuration error.
 #[derive(Debug)]
 pub(crate) enum InvocationError {
@@ -46,8 +35,6 @@ pub(crate) enum InvocationError {
         value: String,
         /// The catalogue message explaining the rejection.
         message: MessageId,
-        /// Where the value came from.
-        source: ValueSource,
     },
     /// No source supplied a schema.
     MissingSchema,
@@ -175,7 +162,7 @@ impl InvocationError {
 mod tests {
     //! Rendering-metadata tests for invocation errors.
 
-    use super::{InvocationError, ValueSource};
+    use super::InvocationError;
     use crate::cli::l10n::MessageId;
 
     /// A value error names its key, value, and message.
@@ -185,7 +172,6 @@ mod tests {
             key: "--format".to_owned(),
             value: "xml".to_owned(),
             message: MessageId::ValueInvalidFormat,
-            source: ValueSource::CommandLine,
         };
         assert_eq!(error.message(), Some(MessageId::ValueInvalidFormat));
         assert_eq!(

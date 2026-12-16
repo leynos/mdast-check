@@ -45,13 +45,16 @@ use crate::app::settings::{
     DocumentSource, OutputFormat, ReportOptions, SchemaFormat, ValidationInput,
 };
 use crate::cli::args::ValidateArgs;
-use crate::cli::error::{InvocationError, ValueSource};
+use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 use crate::cli::values::{
     ParsedValue, check_boolean, check_format, check_schema, check_schema_format,
 };
 
 /// The configuration keys, in the order this module checks them.
+///
+/// Test-only: it drives the presence and precedence enumerations.
+#[cfg(test)]
 pub(crate) const KEYS: [&str; 6] = [
     "schema",
     "schema_format",
@@ -63,18 +66,12 @@ pub(crate) const KEYS: [&str; 6] = [
 
 /// The configuration struct `ortho_config` merges into.
 ///
-/// `document` and `config` are skipped: neither is a configuration key.
-/// `document` is command-line only, and `config` selects the file layers rather
-/// than holding a value.
+/// Neither `--document` nor `--config` is a configuration key: `document` is
+/// command-line only, and `config` selects the file layers rather than holding
+/// a value, so neither appears here.
 #[derive(Debug, Default, Deserialize, Serialize, OrthoConfig)]
 #[ortho_config(prefix = "MDAST_CHECK_")]
 pub(crate) struct ValidateConfig {
-    /// The document argument, carried only so the derive has the field.
-    #[serde(skip)]
-    pub(crate) document: Option<String>,
-    /// The configuration-file selector, never a configuration value.
-    #[serde(skip)]
-    pub(crate) config: Option<String>,
     /// Schema document path.
     pub(crate) schema: Option<String>,
     /// Explicit schema format.
@@ -217,7 +214,6 @@ fn check_string<T>(
                 key: key.to_owned(),
                 value: text.to_owned(),
                 message,
-                source: ValueSource::CommandLine,
             }),
         },
     }

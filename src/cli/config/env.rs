@@ -80,7 +80,6 @@ fn checked_value(name: &str, key: &str, text: &str) -> Result<Value, InvocationE
         key: name.to_owned(),
         value: text.to_owned(),
         message,
-        source: crate::cli::error::ValueSource::Environment,
     };
     match key {
         "schema" => match crate::cli::values::check_schema(text) {
