@@ -1844,6 +1844,17 @@ Milestone evidence is appended here during implementation.
   dependency API usage compiles. `make lint` (rustdoc, Clippy, Whitaker) and
   `make test` are pending a compile slot.
 - Blockers: host compile-admission saturation (see `Surprises & discoveries`).
+  A recurring orphaned rust-analyzer `cargo check --workspace` (parent
+  `systemd`, no waiting owner) repeatedly takes the build-directory lock and
+  then waits in the same admission queue, so the worktree's build directory is
+  held for long stretches. This is an IDE process on this worktree, not another
+  agent's task; the ExecPlan records it rather than signalling it.
+- Compile fixes applied from a read-only review and two real `cargo check`
+  runs: missing `pub mod cli` and `render_with` re-export; `LocalizationArgs`
+  keys are `&'static str` with owned values; `RunOutcome: Hash`; a `'static`
+  proptest pool; `langid!` needs a literal; assorted imports and a `mut`
+  binding. The remaining error count is expected to be zero; the gate run
+  confirms it.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
