@@ -44,7 +44,6 @@
 
 use std::io::Write;
 
-use clap::CommandFactory;
 use ortho_config::{EnvSource, LocalizeCmd, ScanEnvSource};
 
 use crate::app::pipeline::ValidationPipeline;
