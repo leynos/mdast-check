@@ -662,6 +662,18 @@ completed ExecPlan exists on `main` to compare with.
   Japanese catalogue is a maintained artefact and a later catalogue change must
   update both languages; the translators' guide records that obligation.
   Date/Author: 2026-11-20 planning agent; amended by the user 2026-12-16.
+- D18. Decision: `clippy.toml`'s `disallowed-methods` omits `std::env::args`
+  and `args_os`. The plan's constraint text names them, but
+  `#[derive(OrthoConfig)]` generates a loader that calls `std::env::args_os`,
+  so listing it reports the macro expansion rather than this crate's code, and
+  cannot be suppressed without an allowance the repository forbids. Argument
+  discipline is instead held by the composition root reading `argv` once in
+  `src/main.rs` and by `cli::run` taking the vector as a parameter, which the
+  run-boundary tests exercise. The other reads (`var`, `var_os`, `vars`,
+  `vars_os`, `current_dir`) stay disallowed; they do not appear in the derive
+  output. This follows the plan's Risk 2 mitigation ("keep only the entries
+  that do not [fire in macros], and record why"). Date/Author: 2026-12-16,
+  implementation.
 - D17. Decision: keep `clap`'s English out of localized output.
   `disable_help_subcommand(true)` on the root; explicit `help` and `version`
   arguments (`ArgAction::Help`, `ArgAction::Version`) whose descriptions are

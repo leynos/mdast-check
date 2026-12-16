@@ -199,12 +199,17 @@ and reads the process argument vector; that single site carries one item-scoped
 the environment and arguments as parameters, so tests pass
 `ortho_config::MapEnv` and never mutate the process.
 
-`clippy.toml` forbids `std::env::var`, `var_os`, `vars`, `vars_os`, `args`,
-`args_os`, and `current_dir`, along with the earlier mutation entries, and
+`clippy.toml` forbids `std::env::var`, `var_os`, `vars`, `vars_os`, and
+`current_dir`, along with the earlier mutation entries, and
 `ortho_config::LocalizedParse::try_parse_localized`, which reads the process
 arguments. Use `try_parse_localized_with_matches` with an explicit iterator
-instead. If a genuinely new site needs an ambient read, it belongs at the
-composition root with an expectation, not behind a process-wide lock.
+instead. `std::env::args` and `args_os` are deliberately absent from the list:
+the `#[derive(OrthoConfig)]` expansion calls `args_os` in the loaders it
+generates, so listing it reports the macro rather than this crate. Argument
+discipline is instead held by the composition root reading `argv` once in
+`src/main.rs` and by `cli::run` taking the vector as a parameter. If a genuinely
+new site needs an ambient read, it belongs at the composition root with an
+expectation, not behind a process-wide lock.
 
 ## Add or change a configuration key
 
