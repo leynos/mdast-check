@@ -59,9 +59,8 @@ fn witness(key: &str) -> &'static str {
         "schema" => "/abs/schema.json",
         "schema_format" => "markdoc",
         "format" => "json",
-        "fail_fast" => "true",
+        "fail_fast" | "quiet" => "true",
         "max_errors" => "3",
-        "quiet" => "true",
         other => panic!("unknown key {other}"),
     }
 }
