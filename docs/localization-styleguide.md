@@ -19,7 +19,7 @@ web form, or notification.
 The constant voice is calm, factual, and respectful. A message states what
 happened, preserves the values the user needs (a flag name, a path, a variable
 name), and offers only a remedy the release actually supports. It never blames
-the user and never apologises. Diagnostics carry no humour or marketing tone;
+the user and never apologizes. Diagnostics carry no humour or marketing tone;
 they are operational text, not product copy.
 
 ## Tone by content type

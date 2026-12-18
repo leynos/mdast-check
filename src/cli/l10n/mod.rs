@@ -79,7 +79,7 @@ pub enum MessageId {
     ConfigFileUnknownKey,
     /// A configuration file's `extends` chain forms a cycle.
     ConfigExtendsCycle,
-    /// A configuration environment variable has an unrecognised suffix.
+    /// A configuration environment variable has an unrecognized suffix.
     EnvUnknownVariable,
     /// An environment variable's value is not valid UTF-8.
     EnvNonUtf8,

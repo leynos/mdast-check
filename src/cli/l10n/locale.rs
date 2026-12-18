@@ -10,7 +10,7 @@
 //!    `LANGUAGE` in the C locale.
 //! 3. Otherwise consider the colon-separated entries of a non-empty `LANGUAGE`
 //!    first, then the effective locale.
-//! 4. Normalise each candidate (`ja_JP.UTF-8@euro` becomes `ja-JP`), ignore
+//! 4. Normalize each candidate (`ja_JP.UTF-8@euro` becomes `ja-JP`), ignore
 //!    modifiers, and choose the first whose language has a catalogue.
 //! 5. Fall back to English.
 //!
@@ -58,7 +58,7 @@ pub fn resolve_locale(env: &dyn EnvSource, catalogues: &Catalogues) -> LanguageI
     let candidates = candidates(env, effective.as_deref());
     candidates
         .into_iter()
-        .filter_map(|candidate| normalise(&candidate))
+        .filter_map(|candidate| normalize(&candidate))
         .find(|language| catalogues.source_for(language).is_some())
         .unwrap_or_else(|| langid!("en"))
 }
@@ -111,9 +111,9 @@ fn strip_modifier(locale: &str) -> &str {
     locale.split('@').next().unwrap_or(locale)
 }
 
-/// Normalises a locale to a `LanguageIdentifier`, ignoring codeset and
+/// Normalizes a locale to a `LanguageIdentifier`, ignoring codeset and
 /// modifier, and returning `None` for anything that is not a language tag.
-fn normalise(locale: &str) -> Option<LanguageIdentifier> {
+fn normalize(locale: &str) -> Option<LanguageIdentifier> {
     let base = strip_modifier(strip_codeset(locale));
     if is_c_locale(base) {
         return Some(langid!("en"));

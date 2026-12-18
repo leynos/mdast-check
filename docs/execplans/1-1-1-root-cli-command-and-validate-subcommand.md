@@ -1877,7 +1877,7 @@ Milestone evidence is appended here during implementation.
   `systemd`, no waiting owner) repeatedly takes the build-directory lock and
   then waits in the same admission queue, so the worktree's build directory is
   held for long stretches, and several other sessions also build this worktree
-  concurrently, so the shared `target/` serialises behind the lock. To obtain
+  concurrently, so the shared `target/` serializes behind the lock. To obtain
   the gates without fighting that lock, verification may run with an alternate
   in-worktree `CARGO_TARGET_DIR` (for example `target/claude-verify`), which
   reuses the shared registry cache — no isolated cache is created — while using

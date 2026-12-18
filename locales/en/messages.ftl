@@ -70,7 +70,7 @@ clap-error-unknown-argument = Unknown argument: { $argument }
 clap-error-invalid-value = Invalid value for { $argument }: { $value }
 clap-error-value-validation = Invalid value for { $argument }: { $value }
 clap-error-missing-subcommand = Missing subcommand; expected one of: { $valid_subcommands }
-clap-error-invalid-subcommand = Unrecognised subcommand: { $subcommand }
+clap-error-invalid-subcommand = Unrecognized subcommand: { $subcommand }
 clap-error-argument-conflict = { $argument } was given more than once; supply it once.
 clap-error-invalid-utf8 = The arguments are not valid UTF-8.
 clap-error-no-equals = { $argument } must be written with `=` between the flag and its value.

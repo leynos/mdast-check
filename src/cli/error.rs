@@ -1,7 +1,7 @@
 //! Invocation errors: anything wrong with the command line or configuration.
 //!
 //! Every variant renders from the message catalogue. An invocation error never
-//! carries hand-written English, because the text a user sees must match the
+//! carries handwritten English, because the text a user sees must match the
 //! language their locale selected. The variant only records which message to
 //! render and the values to interpolate.
 //!
@@ -58,7 +58,7 @@ pub(crate) enum InvocationError {
         key: String,
     },
     /// An environment variable carries the configuration prefix but an
-    /// unrecognised suffix.
+    /// unrecognized suffix.
     EnvUnknownVariable {
         /// The variable's name.
         variable: String,

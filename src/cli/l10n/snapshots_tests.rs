@@ -75,7 +75,7 @@ fn clap_error_messages_are_stable() {
     let command = crate::cli::run::localized_command(localizer.as_ref());
     let cases: [(&str, &[&str]); 8] = [
         ("unknown argument", &["mdast-check", "validate", "--colour"]),
-        ("unrecognised subcommand", &["mdast-check", "lint"]),
+        ("unrecognized subcommand", &["mdast-check", "lint"]),
         ("missing subcommand", &["mdast-check"]),
         ("missing value", &["mdast-check", "validate", "--document"]),
         (

@@ -35,7 +35,7 @@ gettext-style:
 2. a C or POSIX effective locale selects English and ignores `LANGUAGE`;
 3. otherwise the colon-separated `LANGUAGE` entries are tried first, then the
    effective locale;
-4. each candidate is normalised (`ja_JP.UTF-8@euro` becomes `ja-JP`), and the
+4. each candidate is normalized (`ja_JP.UTF-8@euro` becomes `ja-JP`), and the
    first whose language has a catalogue wins;
 5. otherwise English.
 
@@ -57,8 +57,8 @@ comments, and placeables are preserved.
 
 `ortho-config`'s bundled default catalogues are disabled, so this crate owns
 every `clap-error-*` text as well as its own messages. A Fluent resource is
-normalised by the library before parsing: a dotted identifier becomes
-hyphenated. This crate's identifiers already use hyphens, so no normalisation
+normalized by the library before parsing: a dotted identifier becomes
+hyphenated. This crate's identifiers already use hyphens, so no normalization
 changes them.
 
 ## 4. Message key conventions
@@ -96,7 +96,7 @@ text if a placeable is missing. The variables in this release are:
 | `{ $variable }`          | An environment-variable name, verbatim            |
 | `{ $argument }`          | A command-line argument, verbatim (parser text)   |
 | `{ $valid_subcommands }` | The accepted subcommands                          |
-| `{ $subcommand }`        | An unrecognised subcommand                        |
+| `{ $subcommand }`        | An unrecognized subcommand                        |
 
 _Table 2: Placeable variables._
 
@@ -129,7 +129,7 @@ To add a language:
    language is new. Mark decisions that a fluent reviewer has not approved.
 4. Register the language in `Catalogues::shipped()` with `include_str!`.
 5. Run the gates. The catalogue-parity test
-   (`japanese_catalogue_covers_every_identifier` generalises to each shipped
+   (`japanese_catalogue_covers_every_identifier` generalizes to each shipped
    language), the localized-output test, and the pseudo-locale leaked-English
    test must all pass:
 

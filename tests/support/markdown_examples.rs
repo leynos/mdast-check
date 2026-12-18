@@ -43,7 +43,7 @@ pub enum ExampleError {
     UnknownLanguage {
         /// The line the fence opened on.
         line: usize,
-        /// The unrecognised language tag.
+        /// The unrecognized language tag.
         language: String,
     },
 }

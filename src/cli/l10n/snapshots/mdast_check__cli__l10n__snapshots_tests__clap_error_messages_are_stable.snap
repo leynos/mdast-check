@@ -5,8 +5,8 @@ expression: rendered
 unknown argument:
 error: Unknown argument: --colour
 For more information, try '--help'.
-unrecognised subcommand:
-error: Unrecognised subcommand: lint
+unrecognized subcommand:
+error: Unrecognized subcommand: lint
 For more information, try '--help'.
 missing subcommand:
 error: Missing subcommand; expected one of: validate
