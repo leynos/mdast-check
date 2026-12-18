@@ -469,6 +469,21 @@ completed ExecPlan exists on `main` to compare with.
   `ortho_config`, let absent booleans override file values, and returned exit
   `0` from a stub. Impact: no bespoke overlay; absent-flag and `null` controls;
   no false success.
+- Observation (2026-12-18): `ortho_config` 0.11.0's
+  `localize_clap_error_with_command` drops empty context values. `clap` reports
+  an option given without a value as `InvalidValue` with an empty value, so the
+  catalogue's `clap-error-invalid-value` cannot interpolate `{ $value }` and
+  the helper returns `clap`'s English error. Impact:
+  `cli::run::usage_error_message` recognizes that shape and renders
+  `mdast-check-msg-missing-value`; the snapshots and the pseudo-locale test
+  cover it.
+- Observation (2026-12-18): the branch had been based on `788b9d4`, while
+  `main` had advanced to `2cd66d6` with `nightly-2026-12-02`, `rstest` 0.29.0,
+  `dylint.toml`, and yamllint/actionlint in `make lint`. The implementation was
+  rebased onto `2cd66d6`, keeping main's `rstest` version and combining the
+  `docs/developers-guide.md` sections. Impact: gates run against the current
+  main toolchain and lint configuration; the rebased counterpart of comparison
+  base `c009f8c` is `01934ef`.
 
 ## Decision log
 
