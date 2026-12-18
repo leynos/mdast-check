@@ -121,6 +121,14 @@ more information, try '--help'." tail. The decision therefore also:
   wrapped in `⟦`/`⟧` and whose letters are accented, so any English left in the
   output fails a test.
 
+`ortho_config` drops empty context values before formatting a catalogue message.
+`clap` reports a valued option given without a value as `InvalidValue` with an
+empty value, so `clap-error-invalid-value` cannot interpolate `{ $value }` and
+the upstream helper returns the English `clap` error unchanged.
+`cli::run::usage_error_message` recognizes that shape and renders
+`mdast-check-msg-missing-value` with the argument name, so no English leaks
+without changing `ortho_config`.
+
 ### Pseudo-locale
 
 The pseudo-locale uses the private-use language tag `qaa` and is generated

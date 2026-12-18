@@ -46,6 +46,7 @@ order. Name the flag, variable, or key exactly as the user wrote it.
 
 - `mdast-check-msg-value-invalid-format`: "{ $key } must be `human` or `json`,
   not `{ $value }`."
+- `mdast-check-msg-missing-value`: "{ $argument } requires a value."
 - `mdast-check-msg-env-unknown-variable`: names the variable and lists the
   accepted names.
 
