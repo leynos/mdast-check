@@ -130,7 +130,7 @@ Use stable process exit codes so CI can distinguish failures:
 
 Until the validation pipeline exists (roadmap items 1.2.1 to 1.3.2), a
 well-formed `validate` invocation reaches a placeholder pipeline and exits `5`
-with "document validation is not implemented yet". This is deliberate: exit `0`
+with "Document validation is not implemented yet." This is deliberate: exit `0`
 would report an unchecked document as valid, and exit `2` would blame a correct
 invocation. The placeholder is removed by roadmap item 1.3.2, and codes `1`,
 `3`, and `4` become reachable as those items land.
