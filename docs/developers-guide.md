@@ -207,9 +207,9 @@ instead. `std::env::args` and `args_os` are deliberately absent from the list:
 the `#[derive(OrthoConfig)]` expansion calls `args_os` in the loaders it
 generates, so listing it reports the macro rather than this crate. Argument
 discipline is instead held by the composition root reading `argv` once in
-`src/main.rs` and by `cli::run` taking the vector as a parameter. If a genuinely
-new site needs an ambient read, it belongs at the composition root with an
-expectation, not behind a process-wide lock.
+`src/main.rs` and by `cli::run` taking the vector as a parameter. If a
+genuinely new site needs an ambient read, it belongs at the composition root
+with an expectation, not behind a process-wide lock.
 
 ## Add or change a configuration key
 

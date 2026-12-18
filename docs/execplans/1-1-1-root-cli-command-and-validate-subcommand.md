@@ -369,13 +369,15 @@ completed ExecPlan exists on `main` to compare with.
 - [x] (2026-12-16) `EP-M1` run-outcome contract and library/binary split:
   `src/outcome.rs`, `src/app/`, `src/pipeline/`, the `[[bin]]` table, the
   Makefile target, and the `clippy.toml` additions.
-- [x] (2026-12-16) `EP-M2` command surface and catalogues: `src/cli/{args,
-  values,l10n,error,run}.rs`, the run boundary, and the English and Japanese
-  catalogues. The English catalogue carries every identifier; Japanese ships
-  with parity (decision D16).
-- [x] (2026-12-16) `EP-M3` layered configuration: `src/cli/config/{mod,file,
-  env}.rs` composing defaults, the `--config` chain, the exact-prefix
-  environment scan, and the command line, with per-source checks.
+- [x] (2026-12-16) `EP-M2` command surface and catalogues:
+      `src/cli/{args, values,l10n,error,run}.rs`, the run boundary, and the
+      English and Japanese
+      catalogues. The English catalogue carries every identifier; Japanese
+      ships with parity (decision D16).
+- [x] (2026-12-16) `EP-M3` layered configuration:
+      `src/cli/config/{mod,file, env}.rs` composing defaults, the `--config`
+      chain, the exact-prefix
+      environment scan, and the command line, with per-source checks.
 - [x] (2026-12-16) `EP-M4` locale selection: `src/cli/l10n/locale.rs` per D15,
   wired into `run`, with the pseudo-locale and catalogue-parity tests.
 - [ ] `EP-M5` documentation, tested examples, and roadmap closure: in progress
@@ -449,19 +451,19 @@ completed ExecPlan exists on `main` to compare with.
 - Observation (2026-12-16): the host's shared compile-admission pool was
   saturated throughout implementation (roughly 500-600 queued requests against
   a capacity of 4), so a full `cargo check` of the new dependency graph took
-  over 40 minutes of wall clock and one run was stopped at its background
-  limit before any crate of this worktree compiled. Dependency artefacts in
-  `target/` are reused across runs, so a restart resumes rather than restarts.
-  The supervisor reported `healthy` throughout; this is host contention, not a
+  over 40 minutes of wall clock and one run was stopped at its background limit
+  before any crate of this worktree compiled. Dependency artefacts in `target/`
+  are reused across runs, so a restart resumes rather than restarts. The
+  supervisor reported `healthy` throughout; this is host contention, not a
   fault, and the fix is patience plus restart-from-cache, not a workaround.
 - Observation (2026-12-16): a read-only inspection pass found a handful of
   defects the first compile would have caught, including a missing
   `pub mod cli;` in `src/lib.rs` (which broke every import), a borrowed
-  `FluentValue` in a `'static` map (fixed by owning the interpolated
-  strings), and two dead helpers in the environment layer. All are fixed
-  before the first complete check. Lesson: run a compile as soon as the
-  module skeleton exists, not after the whole feature, because a saturated
-  admission queue can hide a trivial import error for an hour.
+  `FluentValue` in a `'static` map (fixed by owning the interpolated strings),
+  and two dead helpers in the environment layer. All are fixed before the first
+  complete check. Lesson: run a compile as soon as the module skeleton exists,
+  not after the whole feature, because a saturated admission queue can hide a
+  trivial import error for an hour.
 - Observation (0.8.0 era, still relevant): the earlier attempt on branch
   `1-1-1-implement-the-root-cli-command-with-a-validate-subcommand` never called
   `ortho_config`, let absent booleans override file values, and returned exit
@@ -1753,12 +1755,12 @@ using the `commit-message` skill.
 Implementation status at 2026-12-16: the code, catalogues, tests, and
 documentation are written and committed on the branch. The deterministic gates
 (`make check-fmt`, `make lint`, `make test`) are **pending** because the host's
-shared compile-admission pool was saturated (roughly 500 queued requests against
-a capacity of 4) for the whole implementation window, so no full `cargo check`
-completed. `make markdownlint`, `make spelling`, and `mdtablefix --check` were
-run directly and pass. The gate results and the milestone CLI review are
-recorded in `Artefacts and notes` once obtained; until then this section records
-intended, not observed, acceptance.
+shared compile-admission pool was saturated (roughly 500 queued requests
+against a capacity of 4) for the whole implementation window, so no full
+`cargo check` completed. `make markdownlint`, `make spelling`, and
+`mdtablefix --check` were run directly and pass. The gate results and the
+milestone CLI review are recorded in `Artefacts and notes` once obtained; until
+then this section records intended, not observed, acceptance.
 
 Behaviour a human can verify after `EP-M5`, from the repository root after
 `make build`:
@@ -1851,10 +1853,10 @@ Milestone evidence is appended here during implementation.
   compile slot is available.
 - Gate evidence: `make markdownlint`, `make spelling`, `make nixie`,
   `mdtablefix --check`, and `cargo fmt --all -- --check` pass.
-  `cargo check --all-targets` and `cargo clippy --all-targets --all-features
-  -- -D warnings` pass with zero errors and zero warnings. `cargo test` is
-  building; rustdoc and Whitaker (`make lint`'s other steps) and the
-  milestone CodeRabbit CLI review remain.
+  `cargo check --all-targets` and
+  `cargo clippy --all-targets --all-features -- -D warnings` pass with zero
+  errors and zero warnings. `cargo test` is building; rustdoc and Whitaker
+  (`make lint`'s other steps) and the milestone CodeRabbit CLI review remain.
 - Blockers: host compile-admission saturation (see `Surprises & discoveries`).
   A recurring orphaned rust-analyzer `cargo check --workspace` (parent
   `systemd`, no waiting owner) repeatedly takes the build-directory lock and
