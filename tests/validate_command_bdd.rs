@@ -8,6 +8,8 @@
 
 use std::cell::RefCell;
 
+use cap_std::ambient_authority;
+use cap_std::fs_utf8::Dir;
 use mdast_check::app::pipeline::{
     InternalFailureKind, PipelineFailure, ValidationPipeline, Verdict,
 };
@@ -79,9 +81,8 @@ impl ValidationPipeline for ScriptedPipeline {
 }
 
 /// The English catalogue text.
-fn english_source() -> Result<String, StepError> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales/en/messages.ftl");
-    Ok(std::fs::read_to_string(path)?)
+fn english_source() -> String {
+    include_str!("../locales/en/messages.ftl").to_owned()
 }
 
 /// Maps a scenario-outline outcome name to a pipeline result.
@@ -104,7 +105,7 @@ fn catalogues_for(pseudo: bool) -> Result<Catalogues, StepError> {
     if !pseudo {
         return Ok(Catalogues::shipped());
     }
-    let english = english_source()?;
+    let english = english_source();
     Catalogues::from_sources(vec![
         (ortho_config::langid!("en"), english.clone()),
         (ortho_config::langid!("qaa"), pseudo_locale_source(&english)),
@@ -116,11 +117,15 @@ fn catalogues_for(pseudo: bool) -> Result<Catalogues, StepError> {
 fn execute(world: &mut World, arguments: &str) -> Result<(), StepError> {
     let dir = tempfile::tempdir()?;
     if let Some((path, contents)) = &world.config_file {
-        let full = dir.path().join(path);
-        if let Some(parent) = full.parent() {
-            std::fs::create_dir_all(parent)?;
+        let root = camino::Utf8Path::from_path(dir.path())
+            .ok_or("the temporary directory path is not UTF-8")?;
+        let fs = Dir::open_ambient_dir(root, ambient_authority())?;
+        if let Some(parent) = camino::Utf8Path::new(path).parent()
+            && !parent.as_str().is_empty()
+        {
+            fs.create_dir_all(parent)?;
         }
-        std::fs::write(full, contents)?;
+        fs.write(path.as_str(), contents)?;
     }
     let mut env = MapEnv::new().with_current_dir(dir.path());
     for (name, value) in &world.variables {
@@ -167,28 +172,35 @@ fn execute(world: &mut World, arguments: &str) -> Result<(), StepError> {
 
 #[given("a validation pipeline that reports {outcome}")]
 fn pipeline_reports(world: &mut World, outcome: String) -> Result<(), StepError> {
-    world.result = Some(result_for(&outcome)?);
+    world.result = Some(result_for(unquote(&outcome))?);
     Ok(())
 }
 
 #[given("a configuration file {path} with schema {schema}")]
 fn configuration_file_with_schema(world: &mut World, path: String, schema: String) {
+    let path = unquote(&path).to_owned();
+    let schema = unquote(&schema);
     world.config_file = Some((path, format!("[cmds.validate]\nschema = \"{schema}\"\n")));
 }
 
 #[given("a configuration file {path} with format {format}")]
 fn configuration_file_with_format(world: &mut World, path: String, format: String) {
+    let path = unquote(&path).to_owned();
+    let format = unquote(&format);
     world.config_file = Some((path, format!("[cmds.validate]\nformat = \"{format}\"\n")));
 }
 
 #[given("a configuration file {path} with fail_fast {value}")]
 fn configuration_file_with_fail_fast(world: &mut World, path: String, value: bool) {
+    let path = unquote(&path).to_owned();
     world.config_file = Some((path, format!("[cmds.validate]\nfail_fast = {value}\n")));
 }
 
 #[given("the environment variable {name} is {value}")]
 fn environment_variable(world: &mut World, name: String, value: String) {
-    world.variables.push((name, value));
+    world
+        .variables
+        .push((unquote(&name).to_owned(), unquote(&value).to_owned()));
 }
 
 #[given("the pseudo-locale catalogue is installed")]
@@ -196,9 +208,17 @@ fn pseudo_locale_installed(world: &mut World) {
     world.pseudo_locale = true;
 }
 
+/// Removes the quotes a Gherkin step uses to delimit its argument.
+fn unquote(arguments: &str) -> &str {
+    arguments
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(arguments)
+}
+
 #[when("the user runs {arguments}")]
 fn user_runs(world: &mut World, arguments: String) -> Result<(), StepError> {
-    execute(world, &arguments)
+    execute(world, unquote(&arguments))
 }
 
 #[then("the exit code is {code}")]
@@ -236,11 +256,12 @@ fn document_from_stdin(world: &World) -> Result<(), StepError> {
 
 #[then("the pipeline received a schema path ending in {suffix}")]
 fn schema_ends_with(world: &World, suffix: String) -> Result<(), StepError> {
+    let suffix = unquote(&suffix);
     let schema = world
         .schema
         .as_deref()
         .ok_or("the pipeline received no schema")?;
-    if !schema.ends_with(&suffix) {
+    if !schema.ends_with(suffix) {
         return Err(format!("the schema {schema:?} must end with {suffix:?}").into());
     }
     Ok(())
@@ -333,4 +354,4 @@ fn is_literal_line(line: &str) -> bool {
         .all(|character| character.is_whitespace() || "-<>[]=,`'.:".contains(character))
 }
 
-rstest_bdd_macros::scenarios!("tests/features");
+rstest_bdd_macros::scenarios!("tests/features", fixtures = [world: World]);

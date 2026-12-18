@@ -36,6 +36,8 @@ pub(crate) enum InvocationError {
         /// The catalogue message explaining the rejection.
         message: MessageId,
     },
+    /// No document was given on the command line.
+    MissingDocument,
     /// No source supplied a schema.
     MissingSchema,
     /// A configuration file could not be read or parsed.
@@ -75,6 +77,12 @@ impl InvocationError {
         Self::Usage(Box::new(error))
     }
 
+    /// Reports that no document was given on the command line.
+    #[must_use]
+    pub(crate) const fn missing_document() -> Self {
+        Self::MissingDocument
+    }
+
     /// Reports that no source supplied a schema.
     #[must_use]
     pub(crate) const fn missing_schema() -> Self {
@@ -103,6 +111,7 @@ impl InvocationError {
         match self {
             Self::Usage(_) => None,
             Self::Value { message, .. } | Self::Config { message, .. } => Some(*message),
+            Self::MissingDocument => Some(MessageId::MissingDocument),
             Self::MissingSchema => Some(MessageId::MissingSchema),
             Self::ConfigUnknownKey { .. } => Some(MessageId::ConfigFileUnknownKey),
             Self::EnvUnknownVariable { .. } => Some(MessageId::EnvUnknownVariable),
@@ -128,13 +137,24 @@ impl InvocationError {
     #[must_use]
     pub(crate) fn arguments(&self) -> Vec<(&'static str, String)> {
         match self {
-            Self::Usage(_) | Self::MissingSchema => Vec::new(),
+            Self::Usage(_) | Self::MissingDocument | Self::MissingSchema => Vec::new(),
             Self::Value { key, value, .. } => {
                 vec![("key", key.clone()), ("value", value.clone())]
             }
-            Self::Config { path, detail, .. } => detail.as_ref().map_or_else(
+            Self::Config {
+                path,
+                message,
+                detail,
+            } => detail.as_ref().map_or_else(
                 || vec![("path", path.clone())],
-                |detail_text| vec![("path", path.clone()), ("detail", detail_text.clone())],
+                |detail_text| {
+                    let name = if *message == MessageId::ConfigExtendsCycle {
+                        "chain"
+                    } else {
+                        "detail"
+                    };
+                    vec![("path", path.clone()), (name, detail_text.clone())]
+                },
             ),
             Self::ConfigUnknownKey { path, key } => {
                 vec![("path", path.clone()), ("key", key.clone())]
@@ -183,6 +203,24 @@ mod tests {
             error.arguments(),
             vec![("key", "--format".to_owned()), ("value", "xml".to_owned()),],
             "a value error interpolates its key and value"
+        );
+    }
+
+    /// An extends-cycle error supplies the cycle as the `chain` argument.
+    #[test]
+    fn extends_cycle_arguments_name_the_chain() {
+        let error = InvocationError::Config {
+            path: "a.toml".to_owned(),
+            message: MessageId::ConfigExtendsCycle,
+            detail: Some("a.toml -> b.toml -> a.toml".to_owned()),
+        };
+        assert_eq!(
+            error.arguments(),
+            vec![
+                ("path", "a.toml".to_owned()),
+                ("chain", "a.toml -> b.toml -> a.toml".to_owned()),
+            ],
+            "an extends-cycle error must interpolate its chain"
         );
     }
 

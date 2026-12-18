@@ -6,6 +6,24 @@ use ortho_config::langid;
 use rstest::rstest;
 
 use super::catalogue::{ENGLISH, JAPANESE};
+
+/// Renders a message with every placeable supplied, so parameterised messages
+/// resolve rather than falling back to their identifier.
+fn render_all(localizer: &dyn ortho_config::Localizer, message: MessageId) -> String {
+    render_with(
+        localizer,
+        message,
+        &[
+            ("key", "schema"),
+            ("value", "x"),
+            ("path", "c.toml"),
+            ("detail", "why"),
+            ("variable", "VAR"),
+            ("chain", "a -> b"),
+            ("argument", "--document <PATH>"),
+        ],
+    )
+}
 use super::pseudo::pseudo_locale_source;
 use super::{CatalogueError, Catalogues, MessageId, build_localizer, render, render_with};
 
@@ -49,7 +67,7 @@ fn every_message_renders(#[case] language: ortho_config::LanguageIdentifier) {
     let catalogues = Catalogues::shipped();
     let localizer = build_localizer(&language, &catalogues);
     for message in MessageId::ALL {
-        let text = render(localizer.as_ref(), message);
+        let text = render_all(localizer.as_ref(), message);
         assert!(!text.is_empty(), "{message:?} must render in {language}");
         assert_ne!(
             text,
@@ -66,8 +84,8 @@ fn japanese_messages_are_not_english() {
     let english = build_localizer(&langid!("en"), &catalogues);
     let japanese = build_localizer(&langid!("ja"), &catalogues);
     for message in MessageId::ALL {
-        let en = render(english.as_ref(), message);
-        let ja = render(japanese.as_ref(), message);
+        let en = render_all(english.as_ref(), message);
+        let ja = render_all(japanese.as_ref(), message);
         assert_ne!(en, ja, "{message:?} must differ between languages");
     }
 }
@@ -175,7 +193,7 @@ fn pseudo_locale_renders_marked_messages() {
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!("qaa"), &catalogues);
     for message in MessageId::ALL {
-        let text = render(localizer.as_ref(), message);
+        let text = render_all(localizer.as_ref(), message);
         assert!(
             text.contains('⟦'),
             "{message:?} must render from the pseudo catalogue, got {text:?}"
@@ -193,12 +211,29 @@ fn pseudo_locale_help_contains_no_english_clap_text() {
     .expect("the pseudo catalogue is valid");
     let localizer = build_localizer(&langid!("qaa"), &catalogues);
     let mut command = crate::cli::run::localized_command(localizer.as_ref());
-    let help = command.render_help().to_string();
-    for token in ["Usage:", "Options:", "Commands:", "Print help"] {
+    let root_help = command.render_help().to_string();
+    let validate_help = command
+        .find_subcommand_mut("validate")
+        .expect("validate is a subcommand")
+        .render_help()
+        .to_string();
+    for (label, help) in [("root", root_help), ("validate", validate_help)] {
         assert!(
-            !help.contains(token),
-            "the pseudo-locale help must not contain {token:?}:\n{help}"
+            help.contains('⟦'),
+            "the pseudo-locale {label} help must contain catalogue text:\n{help}"
         );
+        for token in [
+            "Usage:",
+            "Options:",
+            "Commands:",
+            "Print help",
+            "Print version",
+        ] {
+            assert!(
+                !help.contains(token),
+                "the pseudo-locale {label} help must not contain {token:?}:\n{help}"
+            );
+        }
     }
 }
 
@@ -206,11 +241,104 @@ fn pseudo_locale_help_contains_no_english_clap_text() {
 #[test]
 fn catalogues_define_no_forbidden_identifiers() {
     for source in [ENGLISH, JAPANESE] {
-        for forbidden in ["-usage =", "-version =", "-long_version ="] {
+        for identifier in identifiers(source) {
             assert!(
-                !source.contains(forbidden),
-                "a catalogue must not define {forbidden}"
+                !identifier.ends_with("-usage")
+                    && !identifier.ends_with("-version")
+                    && !identifier.ends_with("-long_version"),
+                "a catalogue must not define the reserved identifier {identifier}"
             );
         }
+    }
+}
+
+/// The clap error identifiers the crate maps.
+pub(super) const CLAP_ERROR_IDENTIFIERS: [&str; 13] = [
+    "clap-error-argument-conflict",
+    "clap-error-invalid-subcommand",
+    "clap-error-invalid-utf8",
+    "clap-error-invalid-utf8-argument",
+    "clap-error-invalid-value",
+    "clap-error-missing-argument",
+    "clap-error-missing-subcommand",
+    "clap-error-no-equals",
+    "clap-error-too-few-values",
+    "clap-error-too-many-values",
+    "clap-error-unexpected-argument",
+    "clap-error-unknown-argument",
+    "clap-error-value-validation",
+];
+
+/// Extracts the identifiers defined by a Fluent source.
+fn identifiers(source: &str) -> BTreeSet<String> {
+    source
+        .lines()
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                return None;
+            }
+            trimmed
+                .split_once('=')
+                .map(|(identifier, _)| identifier.trim().to_owned())
+        })
+        .collect()
+}
+
+/// Computes the identifiers the command tree, crate messages, and mapped clap
+/// errors require.
+fn required_identifiers() -> BTreeSet<String> {
+    let mut required: BTreeSet<String> = MessageId::ALL
+        .iter()
+        .map(|message| message.as_str().to_owned())
+        .collect();
+    for identifier in CLAP_ERROR_IDENTIFIERS {
+        required.insert(identifier.to_owned());
+    }
+    let command = <crate::cli::args::Cli as clap::CommandFactory>::command();
+    collect_command_identifiers(&command, &[String::from("mdast-check")], &mut required);
+    required
+}
+
+/// Adds one command's `about` and argument identifiers, then recurses.
+fn collect_command_identifiers(
+    command: &clap::Command,
+    path: &[String],
+    required: &mut BTreeSet<String>,
+) {
+    required.insert(ortho_config::message_id_for(path, "about"));
+    for arg in command.get_arguments() {
+        let id = arg.get_id().as_str();
+        required.insert(ortho_config::message_id_for(
+            path,
+            &format!("args.{id}.help"),
+        ));
+        if matches!(
+            arg.get_action(),
+            clap::ArgAction::Set | clap::ArgAction::Append
+        ) {
+            required.insert(ortho_config::message_id_for(
+                path,
+                &format!("args.{id}.value_name"),
+            ));
+        }
+    }
+    for child in command.get_subcommands() {
+        let mut child_path = path.to_vec();
+        child_path.push(child.get_name().to_owned());
+        collect_command_identifiers(child, &child_path, required);
+    }
+}
+
+/// Every shipped catalogue defines exactly the required identifier set.
+#[test]
+fn shipped_catalogues_match_the_required_identifier_set() {
+    let expected = required_identifiers();
+    for (label, source) in [("English", ENGLISH), ("Japanese", JAPANESE)] {
+        assert_eq!(
+            identifiers(source),
+            expected,
+            "the {label} catalogue must define exactly the required identifiers"
+        );
     }
 }

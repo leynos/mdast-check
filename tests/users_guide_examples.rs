@@ -9,6 +9,9 @@
 use std::path::Path;
 
 use assert_cmd::Command;
+use camino::Utf8Path;
+use cap_std::ambient_authority;
+use cap_std::fs_utf8::Dir;
 
 #[path = "support/markdown_examples.rs"]
 mod markdown_examples;
@@ -22,7 +25,10 @@ const DOCUMENTS: [(&str, &str); 2] = [
 ];
 
 /// A test failure, as a message rather than a panic.
-type TestResult = Result<(), Box<dyn std::error::Error>>;
+type TestError = Box<dyn std::error::Error>;
+
+/// A test that either passes or reports a [`TestError`].
+type TestResult = Result<(), TestError>;
 
 /// Every document loads without an unmarked, unknown, or duplicate example.
 #[test]
@@ -53,6 +59,7 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
     seed_toml_examples(dir.path(), examples)?;
     let mut index = 0;
     while let Some(example) = examples.get(index) {
+        let expected_exit = expected_exit(name, example)?;
         if example.language != "sh" {
             index += 1;
             continue;
@@ -61,19 +68,71 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
             .get(index + 1)
             .filter(|next| next.language == "text")
             .map(|next| next.body.trim().to_owned());
-        run_command(name, dir.path(), example, expected.as_deref())?;
+        let Some(exit_code) = expected_exit else {
+            return Err(format!(
+                "{name}: sh example {} has no recorded exit code",
+                example.identifier
+            )
+            .into());
+        };
+        run_command(name, dir.path(), example, exit_code, expected.as_deref())?;
         index += if expected.is_some() { 2 } else { 1 };
     }
     Ok(())
 }
 
+/// Returns the recorded exit code for a script example, or `None` for data.
+fn expected_exit(name: &str, example: &Example) -> Result<Option<i32>, TestError> {
+    let exit_code = match example.language.as_str() {
+        "sh" => match example.identifier.as_str() {
+            "readme-usage" | "first-run" | "stdin" | "config-run" | "env" | "override"
+            | "boolean-off" => Some(5),
+            "locale-japanese" | "locale-fallback" => Some(0),
+            other => {
+                return Err(format!("{name}: unknown sh example identifier {other}").into());
+            }
+        },
+        "toml" => match example.identifier.as_str() {
+            "config-file" | "config-extends" => None,
+            other => {
+                return Err(format!("{name}: unknown toml example identifier {other}").into());
+            }
+        },
+        "text" => None,
+        other => {
+            return Err(format!("{name}: unknown example language {other}").into());
+        }
+    };
+    Ok(exit_code)
+}
+
 /// Writes every `toml` example into the temporary directory.
+///
+/// Each example is written under its identifier; `config-file` is also written
+/// as `mdast-check.toml`, the name the guide's `config-run` example passes to
+/// `--config`. A minimal `base.toml` parent exists for the `config-extends`
+/// example, which refers to one, and the document and schema the examples name
+/// are created so the runs reach the placeholder rather than failing on the
+/// configuration.
 fn seed_toml_examples(root: &Path, examples: &[Example]) -> TestResult {
+    let root = Utf8Path::from_path(root).ok_or("the temporary path is not UTF-8")?;
+    let fs = Dir::open_ambient_dir(root, ambient_authority())?;
+    fs.create_dir_all("docs")?;
+    fs.create_dir_all("schema")?;
+    fs.create_dir_all("schemas")?;
+    fs.write("docs/article.md", "# Article\n")?;
+    fs.write("schemas/article.json", "{}\n")?;
+    fs.write("schema/article.json", "{}\n")?;
+    fs.write(
+        "base.toml",
+        "[cmds.validate]\nschema = \"schema/article.json\"\n",
+    )?;
     for example in examples.iter().filter(|example| example.language == "toml") {
-        std::fs::write(
-            root.join(format!("{}.toml", example.identifier)),
-            &example.body,
-        )?;
+        let name = format!("{}.toml", example.identifier);
+        fs.write(name.as_str(), &example.body)?;
+        if example.identifier == "config-file" {
+            fs.write("mdast-check.toml", &example.body)?;
+        }
     }
     Ok(())
 }
@@ -116,6 +175,7 @@ fn run_command(
     name: &str,
     root: &Path,
     example: &Example,
+    expected_exit: i32,
     expected_stderr: Option<&str>,
 ) -> TestResult {
     let command_line = example.body.replace("\\\n", " ");
@@ -138,6 +198,14 @@ fn run_command(
         command.env(variable, value);
     }
     let output = command.output()?;
+    let actual_exit = output.status.code().unwrap_or(-1);
+    if actual_exit != expected_exit {
+        return Err(format!(
+            "{name}: example {} must exit {expected_exit}, got {actual_exit}",
+            example.identifier
+        )
+        .into());
+    }
     if let Some(expected) = expected_stderr {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if !stderr.contains(expected) {

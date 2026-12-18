@@ -20,6 +20,7 @@
 //! # Examples
 //!
 //! ```rust
+//! use clap::Parser as _;
 //! use mdast_check::cli::args::{Cli, Command};
 //!
 //! # fn parse() -> Result<(), clap::Error> {
@@ -32,41 +33,54 @@
 //! # parse().expect("the example arguments parse");
 //! ```
 
-use clap::{Args, Parser, Subcommand};
+use clap::{ArgAction, Args, Parser, Subcommand};
 
-/// The root command.
+/// The root command tree.
 #[derive(Debug, Parser)]
 #[command(
     name = "mdast-check",
     bin_name = "mdast-check",
     version,
+    propagate_version = true,
     disable_help_subcommand = true,
+    disable_help_flag = true,
+    disable_version_flag = true,
     hide_possible_values = true
 )]
-/// The root command tree.
 pub struct Cli {
     /// The subcommand to run.
     #[command(subcommand)]
     pub command: Command,
+    /// Print help.
+    #[arg(short = 'h', long = "help", action = ArgAction::Help, help = "Print help.")]
+    pub help: Option<bool>,
+    /// Print version.
+    #[arg(short = 'V', long = "version", action = ArgAction::Version, help = "Print version.")]
+    pub version: Option<bool>,
 }
 
 /// The subcommands `mdast-check` accepts.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Validate one Markdown document against a schema.
-    #[command(name = "validate")]
+    #[command(
+        name = "validate",
+        disable_help_flag = true,
+        disable_version_flag = true
+    )]
     Validate(ValidateArgs),
 }
 
 /// The arguments of the `validate` subcommand.
 ///
-/// Every field is optional here; the values are resolved from all sources and
-/// required-ness is checked after merging, so a `schema` supplied by a file or
-/// the environment is just as valid as one supplied by `--schema`.
+/// Every configurable field is optional here; the values are resolved from all
+/// sources and required-ness is checked after merging, so a `schema` supplied
+/// by a file or the environment is just as valid as one supplied by
+/// `--schema`. `--document` is command-line only and required by `clap`.
 #[derive(Args, Debug, Default)]
 pub struct ValidateArgs {
     /// Markdown document to validate; `-` reads standard input.
-    #[arg(long)]
+    #[arg(long, required = true)]
     pub document: Option<String>,
     /// Schema document to validate against.
     #[arg(long)]
@@ -101,6 +115,12 @@ pub struct ValidateArgs {
         default_missing_value = "true"
     )]
     pub quiet: Option<String>,
+    /// Print help.
+    #[arg(short = 'h', long = "help", action = ArgAction::Help, help = "Print help.")]
+    pub help: Option<bool>,
+    /// Print version.
+    #[arg(short = 'V', long = "version", action = ArgAction::Version, help = "Print version.")]
+    pub version: Option<bool>,
 }
 
 #[cfg(test)]
@@ -121,7 +141,7 @@ mod tests {
     /// A bare boolean flag means `true`.
     #[test]
     fn bare_boolean_flag_is_true() {
-        let cli = Cli::try_parse_from(["mdast-check", "validate", "--quiet"])
+        let cli = Cli::try_parse_from(["mdast-check", "validate", "--document", "a.md", "--quiet"])
             .expect("the arguments parse");
         let Command::Validate(args) = cli.command;
         assert_eq!(
@@ -134,12 +154,25 @@ mod tests {
     /// `--quiet=false` is accepted and `--quiet false` is rejected.
     #[test]
     fn boolean_value_must_use_equals() {
-        let cli = Cli::try_parse_from(["mdast-check", "validate", "--quiet=false"])
-            .expect("the equals form parses");
+        let cli = Cli::try_parse_from([
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--quiet=false",
+        ])
+        .expect("the equals form parses");
         let Command::Validate(args) = cli.command;
         assert_eq!(args.quiet.as_deref(), Some("false"), "the value is carried");
 
-        let rejected = Cli::try_parse_from(["mdast-check", "validate", "--quiet", "false"]);
+        let rejected = Cli::try_parse_from([
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--quiet",
+            "false",
+        ]);
         assert!(
             rejected.is_err(),
             "--quiet false must be rejected because the value needs `=`"
@@ -161,6 +194,9 @@ mod tests {
         #[case] expected: Option<&str>,
     ) {
         let mut argv = vec!["mdast-check", "validate"];
+        if field != "document" {
+            argv.extend(["--document", "article.md"]);
+        }
         argv.extend_from_slice(extra);
         let cli = Cli::try_parse_from(argv).expect("the arguments parse");
         let Command::Validate(args) = cli.command;
@@ -187,8 +223,31 @@ mod tests {
         let error = Cli::try_parse_from(["mdast-check"]).expect_err("a subcommand is required");
         assert_eq!(
             error.kind(),
-            clap::error::ErrorKind::MissingSubcommand,
-            "a bare invocation reports a missing subcommand"
+            clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+            "a bare invocation reports the missing subcommand"
+        );
+        assert!(
+            !ortho_config::is_display_request(&error),
+            "a missing subcommand is an error, not a help or version request"
+        );
+    }
+
+    /// The explicit help and version flags request display, not a parse error.
+    #[test]
+    fn explicit_help_and_version_request_display() {
+        let help = Cli::try_parse_from(["mdast-check", "validate", "--help"])
+            .expect_err("--help is not a command");
+        assert_eq!(
+            help.kind(),
+            clap::error::ErrorKind::DisplayHelp,
+            "--help must request help"
+        );
+        let version = Cli::try_parse_from(["mdast-check", "validate", "--version"])
+            .expect_err("--version is not a command");
+        assert_eq!(
+            version.kind(),
+            clap::error::ErrorKind::DisplayVersion,
+            "validate --version must request the version"
         );
     }
 

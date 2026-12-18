@@ -14,15 +14,9 @@ under [Interpret exit codes](#interpret-exit-codes) and
 
 ## Install and build
 
-Build the binary from a checkout:
-
-<!-- tested-example: build -->
-```sh
-cargo build
-```
-
-The binary is `target/debug/mdast-check`. On Linux, install `mold` first,
-because the development build links with it.
+Build the binary from a checkout by running `cargo build`. The binary is
+`target/debug/mdast-check`. On Linux, install `mold` first, because the
+development build links with it.
 
 ## Check an invocation
 
@@ -38,8 +32,8 @@ This release reports that validation is not implemented and exits `5`; see
 
 ## Choose the document and schema
 
-`--document` names the Markdown document. Use `-` to read the document from
-standard input:
+`--document` is required and names the Markdown document. Use `-` to read the
+document from standard input:
 
 <!-- tested-example: stdin -->
 ```sh
@@ -220,7 +214,7 @@ Every run exits with one of six stable codes:
 _Table 3: Stable exit codes._
 
 In this release the validation pipeline is not implemented, so a correct
-invocation exits `5` with "document validation is not implemented yet" on
+invocation exits `5` with "Document validation is not implemented yet." on
 standard error. This is deliberate: exit `0` would tell continuous integration
 that an unchecked document is valid, and exit `2` would blame a correct
 invocation. **`5` is not transient here**; retrying does not help until a later

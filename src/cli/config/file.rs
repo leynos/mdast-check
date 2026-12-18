@@ -15,7 +15,9 @@
 //! A relative `schema` from a file is resolved against that file's canonical
 //! directory, because a path in a file is meant to sit beside the file that
 //! names it. Values from the environment or the command line stay relative to
-//! the working directory instead.
+//! the working directory instead. Checking happens before rebasing, so an empty
+//! value or the reserved `-` is rejected by the same rule as every other
+//! source.
 //!
 //! # Examples
 //!
@@ -106,6 +108,9 @@ fn file_error_message(error: &ortho_config::OrthoError) -> MessageId {
         ortho_config::OrthoError::File { source, .. } if is_not_found(source.as_ref()) => {
             MessageId::ConfigFileMissing
         }
+        ortho_config::OrthoError::File { source, .. } if is_not_regular(source.as_ref()) => {
+            MessageId::ConfigFileNotRegular
+        }
         _ => MessageId::ConfigFileMalformed,
     }
 }
@@ -117,33 +122,51 @@ fn is_not_found(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool
         .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
 }
 
+/// Reports whether an error is the loader's "not a regular file" rejection.
+fn is_not_regular(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    error.downcast_ref::<std::io::Error>().is_some_and(|io| {
+        io.kind() == std::io::ErrorKind::InvalidInput
+            && io.to_string().contains("not a regular file")
+    })
+}
+
 /// Checks one file's value and reduces it to its `cmds.validate` table.
-fn check_file(value: Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
-    let root: StrictRoot =
-        ortho_config::serde_json::from_value(value).map_err(|error| unknown_key(&path, &error))?;
+pub(super) fn check_file(value: Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
+    let root: StrictRoot = ortho_config::serde_json::from_value(value)
+        .map_err(|error| file_parse_error(&path, &error))?;
     let table = root
         .cmds
         .and_then(|cmds| cmds.validate)
         .map_or_else(Map::new, StrictValidate::into_value);
+    let checked = check_values(table, &path)?;
     let canonical = canonical_dir(&path);
-    let rebased = rebase_schema(table, &canonical);
     Ok(FileLayer {
-        value: check_values(rebased, &path)?,
+        value: Value::Object(rebase_schema(checked, &canonical)),
         path,
     })
 }
 
-/// Maps a `serde` rejection to an unknown-key error, retaining the file path.
-fn unknown_key(path: &Utf8Path, error: &ortho_config::serde_json::Error) -> InvocationError {
-    let key = error
-        .to_string()
-        .split_once("unknown field `")
-        .and_then(|(_, rest)| rest.split_once('`'))
-        .map_or_else(|| String::from("(unknown)"), |(key, _)| key.to_owned());
-    InvocationError::ConfigUnknownKey {
-        path: path.to_string(),
-        key,
+/// Maps a `serde` rejection to an unknown-key or malformed-file error.
+fn file_parse_error(path: &Utf8Path, error: &ortho_config::serde_json::Error) -> InvocationError {
+    if let Some(key) = unknown_field(error) {
+        return InvocationError::ConfigUnknownKey {
+            path: path.to_string(),
+            key,
+        };
     }
+    InvocationError::Config {
+        path: path.to_string(),
+        message: MessageId::ConfigFileMalformed,
+        detail: Some(error.to_string()),
+    }
+}
+
+/// Returns the unknown-field name when `serde` rejected an unknown key.
+fn unknown_field(error: &ortho_config::serde_json::Error) -> Option<String> {
+    let text = error.to_string();
+    let (_, rest) = text.split_once("unknown field `")?;
+    let (key, _) = rest.split_once('`')?;
+    Some(key.to_owned())
 }
 
 /// Returns the canonical directory of a file, or the file's own directory.
@@ -171,6 +194,7 @@ fn canonical_dir(path: &Utf8Path) -> Utf8PathBuf {
 #[must_use]
 pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: &Utf8Path) -> Map<String, Value> {
     if let Some(Value::String(schema)) = value.get_mut("schema")
+        && !schema.is_empty()
         && !Utf8Path::new(schema).is_absolute()
     {
         *schema = dir.join(&*schema).into_string();
@@ -182,7 +206,10 @@ pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: &Utf8Path) -> Ma
 ///
 /// Each key is checked by the same function the command line and the
 /// environment use, so a spelling accepted in one source is accepted in all.
-fn check_values(table: Map<String, Value>, path: &Utf8Path) -> Result<Value, InvocationError> {
+fn check_values(
+    table: Map<String, Value>,
+    path: &Utf8Path,
+) -> Result<Map<String, Value>, InvocationError> {
     let parsed: StrictValidate = ortho_config::serde_json::from_value(Value::Object(table))
         .map_err(|error| InvocationError::Config {
             path: path.to_string(),
@@ -200,7 +227,7 @@ fn check_values(table: Map<String, Value>, path: &Utf8Path) -> Result<Value, Inv
     if let Some(quiet) = parsed.quiet {
         checked.insert("quiet".to_owned(), Value::Bool(quiet));
     }
-    Ok(Value::Object(checked))
+    Ok(checked)
 }
 
 /// Checks and inserts `schema`.

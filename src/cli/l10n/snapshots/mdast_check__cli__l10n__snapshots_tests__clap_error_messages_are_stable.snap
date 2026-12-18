@@ -1,0 +1,28 @@
+---
+source: src/cli/l10n/snapshots_tests.rs
+expression: rendered
+---
+unknown argument:
+error: Unknown argument: --colour
+For more information, try '--help'.
+unrecognised subcommand:
+error: Unrecognised subcommand: lint
+For more information, try '--help'.
+missing subcommand:
+error: Missing subcommand; expected one of: validate
+For more information, try '--help'.
+missing value:
+error: --document <PATH> requires a value.
+For more information, try '--help'.
+space-separated boolean value:
+error: Unknown argument: false
+For more information, try '--help'.
+invalid value:
+error: Invalid value for --max-errors <COUNT>: ten
+For more information, try '--help'.
+repeated argument:
+error: --document <PATH> was given more than once; supply it once.
+For more information, try '--help'.
+comma-separated number:
+error: Invalid value for --max-errors <COUNT>: 1,2
+For more information, try '--help'.

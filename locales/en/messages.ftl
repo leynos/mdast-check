@@ -20,6 +20,9 @@
 mdast-check-about = Validate a Markdown document's syntax tree against a JSON Schema.
 mdast-check-validate-about = Validate one Markdown document against a schema.
 
+mdast-check-args-help-help = Print help.
+mdast-check-args-version-help = Print version.
+
 mdast-check-validate-args-document-help = Markdown document to validate; use `-` for standard input.
 mdast-check-validate-args-document-value_name = PATH
 mdast-check-validate-args-schema-help = JSON Schema document to validate against.
@@ -39,9 +42,9 @@ mdast-check-validate-args-max_errors-value_name = COUNT
 mdast-check-validate-args-quiet-help = Suppress success output. Accepts `--quiet` or `--quiet=BOOL`.
 mdast-check-validate-args-quiet-value_name = BOOL
 
-mdast-check-msg-help-heading-usage = Usage:
-mdast-check-msg-help-heading-options = Options:
-mdast-check-msg-help-heading-commands = Commands:
+mdast-check-msg-usage-heading = Usage
+mdast-check-msg-options-heading = Options
+mdast-check-msg-commands-heading = Commands
 mdast-check-msg-try-help = For more information, try '--help'.
 
 mdast-check-msg-value-empty = { $key } must not be empty.
@@ -50,7 +53,8 @@ mdast-check-msg-value-invalid-format = { $key } must be `human` or `json`, not `
 mdast-check-msg-value-invalid-schema-format = { $key } must be `json` or `markdoc`, not `{ $value }`.
 mdast-check-msg-value-invalid-boolean = { $key } must be `true` or `false`, not `{ $value }`.
 mdast-check-msg-value-not-positive = { $key } must be a positive whole number, not `{ $value }`.
-mdast-check-msg-argument-repeated = { $key } was given more than once; supply it once.
+mdast-check-msg-missing-value = { $argument } requires a value.
+mdast-check-msg-missing-document = No document given; pass `--document` with a path, or `-` for standard input.
 mdast-check-msg-missing-schema = No schema given; pass `--schema`, set `MDAST_CHECK_CMDS_VALIDATE_SCHEMA`, or set `schema` under `[cmds.validate]` in a configuration file.
 mdast-check-msg-config-file-missing = Cannot read configuration file { $path }: file not found.
 mdast-check-msg-config-not-regular = Cannot read configuration file { $path }: not a regular file.
@@ -67,7 +71,7 @@ clap-error-invalid-value = Invalid value for { $argument }: { $value }
 clap-error-value-validation = Invalid value for { $argument }: { $value }
 clap-error-missing-subcommand = Missing subcommand; expected one of: { $valid_subcommands }
 clap-error-invalid-subcommand = Unrecognised subcommand: { $subcommand }
-clap-error-argument-conflict = { $argument } conflicts with another argument.
+clap-error-argument-conflict = { $argument } was given more than once; supply it once.
 clap-error-invalid-utf8 = The arguments are not valid UTF-8.
 clap-error-no-equals = { $argument } must be written with `=` between the flag and its value.
 clap-error-too-many-values = { $argument } was given too many values.

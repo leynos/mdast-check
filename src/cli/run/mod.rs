@@ -57,6 +57,12 @@ use crate::outcome::RunOutcome;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_env;
+#[cfg(test)]
+mod tests_io;
+#[cfg(test)]
+mod tests_property;
 
 /// Where a run writes its two streams.
 ///
@@ -170,15 +176,16 @@ where
 ///
 /// `clap`'s `{usage-heading}` token is fixed English, so the template omits it
 /// and writes the localized usage heading as literal text before `{usage}`. The
-/// section headings are set with `next_help_heading` and
-/// `subcommand_help_heading`. The result is localized before parsing.
+/// option and command headings are assigned directly, because `clap` appends
+/// the colon itself and would otherwise fall back to its English defaults. The
+/// result is localized before parsing.
 #[must_use]
 pub(crate) fn localized_command(localizer: &dyn ortho_config::Localizer) -> clap::Command {
     let usage = render(localizer, MessageId::HelpHeadingUsage);
     let options = render(localizer, MessageId::HelpHeadingOptions);
     let commands = render(localizer, MessageId::HelpHeadingCommands);
     let template =
-        format!("{{about-with-newline}}\n{usage} {{usage}}\n\n{{all-args}}{{after-help}}");
+        format!("{{about-with-newline}}\n{usage}: {{usage}}\n\n{{all-args}}{{after-help}}");
     let mut command = <Cli as clap::CommandFactory>::command();
     command = apply_headings(command, &template, &options, &commands);
     for subcommand in command.get_subcommands_mut() {
@@ -196,8 +203,8 @@ fn apply_headings(
 ) -> clap::Command {
     command
         .help_template(template.to_owned())
-        .next_help_heading(options.to_owned())
         .subcommand_help_heading(commands.to_owned())
+        .mut_args(|arg| arg.help_heading(options.to_owned()))
 }
 
 /// Turns a `clap` error into a display request when it asks for help or
@@ -214,19 +221,61 @@ fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
 /// Replaces `clap`'s English error tail with the catalogue's "try help" line.
 ///
 /// Only the first line is localized by `ortho_config`; the tail is `clap`'s
-/// usage block followed by "For more information, try '--help'.".
+/// usage block followed by "For more information, try '--help'.". The raw
+/// localized error already carries `clap`'s `error: ` prefix, which the caller
+/// adds once, so it is stripped here.
 fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
-    let rendered = error.to_string();
-    let message = rendered.lines().next().unwrap_or_default().to_owned();
+    let message = usage_error_message(error, localizer);
     format!("{message}\n{}\n", render(localizer, MessageId::TryHelp))
+}
+
+/// Returns the localized first line of a `clap` usage error.
+///
+/// `clap` reports an option that was given without a value as `InvalidValue`
+/// with an empty value; `ortho_config` drops empty contexts, so its catalogue
+/// lookup fails and leaves the English `clap` sentence in place. This function
+/// recognizes that shape and renders the catalogue's missing-value message
+/// instead.
+#[must_use]
+pub(crate) fn usage_error_message(
+    error: &clap::Error,
+    localizer: &dyn ortho_config::Localizer,
+) -> String {
+    if let Some(argument) = missing_value_argument(error) {
+        return render_with(
+            localizer,
+            MessageId::MissingValue,
+            &[("argument", argument)],
+        );
+    }
+    let rendered = error.to_string();
+    let first = rendered.lines().next().unwrap_or_default();
+    first.strip_prefix("error: ").unwrap_or(first).to_owned()
+}
+
+/// Returns the argument named by an empty `InvalidValue` error, if this is one.
+fn missing_value_argument(error: &clap::Error) -> Option<&str> {
+    if error.kind() != clap::error::ErrorKind::InvalidValue {
+        return None;
+    }
+    let is_empty = matches!(
+        error.get(clap::error::ContextKind::InvalidValue),
+        Some(clap::error::ContextValue::String(value)) if value.is_empty()
+    );
+    if !is_empty {
+        return None;
+    }
+    match error.get(clap::error::ContextKind::InvalidArg) {
+        Some(clap::error::ContextValue::String(argument)) => Some(argument.as_str()),
+        _ => None,
+    }
 }
 
 /// Writes help or version, treating a failed write as an internal failure.
 fn display(text: &str, stdout: &mut dyn Write) -> RunOutcome {
-    if stdout.write_all(text.as_bytes()).is_err() {
+    if stdout.write_all(text.as_bytes()).is_err() || stdout.flush().is_err() {
         return RunOutcome::InternalFailure;
     }
-    stdout.flush().ok();
     RunOutcome::Success
 }
 

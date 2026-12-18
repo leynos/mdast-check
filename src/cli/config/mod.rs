@@ -32,9 +32,15 @@ pub(crate) mod env;
 pub(crate) mod file;
 
 #[cfg(test)]
+mod tests_files;
+#[cfg(test)]
 mod tests_fixtures;
 #[cfg(test)]
 mod tests_precedence;
+#[cfg(test)]
+mod tests_precedence_array;
+#[cfg(test)]
+mod tests_values;
 
 use camino::Utf8PathBuf;
 use ortho_config::declarative::MergeComposer;
@@ -48,7 +54,8 @@ use crate::cli::args::ValidateArgs;
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 use crate::cli::values::{
-    ParsedValue, check_boolean, check_format, check_schema, check_schema_format,
+    ParsedValue, check_boolean, check_format, check_non_empty, check_positive, check_schema,
+    check_schema_format,
 };
 
 /// The configuration keys, in the order this module checks them.
@@ -173,7 +180,7 @@ fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, Inv
         format: check_string("--format", args.format.as_deref(), check_format)?
             .map(|format| format.as_str().to_owned()),
         fail_fast: check_string("--fail-fast", args.fail_fast.as_deref(), check_boolean)?,
-        max_errors: args.max_errors,
+        max_errors: check_max_errors(args.max_errors)?,
         quiet: check_string("--quiet", args.quiet.as_deref(), check_boolean)?,
     };
     ortho_config::sanitize_value(&layer).map_err(|error| InvocationError::Config {
@@ -198,6 +205,25 @@ struct CliLayer {
     max_errors: Option<usize>,
     /// Suppress success output.
     quiet: Option<bool>,
+}
+
+/// Checks the optional `--max-errors` value, requiring a positive count.
+///
+/// `clap` already rejects a non-integer; this check exists so `--max-errors 0`
+/// is rejected by the same rule every other source uses, rather than silently
+/// yielding a cap of zero.
+fn check_max_errors(value: Option<usize>) -> Result<Option<usize>, InvocationError> {
+    value.map_or(Ok(None), |count| {
+        let text = count.to_string();
+        match check_positive(&text) {
+            ParsedValue::Ok(parsed) => Ok(Some(parsed.get())),
+            ParsedValue::Invalid(message) => Err(InvocationError::Value {
+                key: String::from("--max-errors"),
+                value: text,
+                message,
+            }),
+        }
+    })
 }
 
 /// Checks an optional string flag, returning `None` when it was absent.
@@ -231,10 +257,20 @@ impl Resolved {
         merged: ValidateConfig,
         document: Option<&str>,
     ) -> Result<Self, InvocationError> {
+        let document_arg = document.ok_or_else(InvocationError::missing_document)?;
+        let document = match check_non_empty(document_arg) {
+            ParsedValue::Ok(value) => value,
+            ParsedValue::Invalid(message) => {
+                return Err(InvocationError::Value {
+                    key: String::from("--document"),
+                    value: document_arg.to_owned(),
+                    message,
+                });
+            }
+        };
         let schema = merged.schema.ok_or_else(InvocationError::missing_schema)?;
-        let document_arg = document.ok_or_else(InvocationError::missing_schema)?;
         let input = ValidationInput {
-            document: DocumentSource::from_argument(document_arg),
+            document: DocumentSource::from_argument(document),
             schema: Utf8PathBuf::from(schema),
             schema_format: merged
                 .schema_format

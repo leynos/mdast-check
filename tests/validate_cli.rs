@@ -130,6 +130,29 @@ fn unknown_flag_exits_2() {
     );
 }
 
+/// A non-UTF-8 argument exits 2 on Unix.
+#[cfg(unix)]
+#[test]
+fn non_utf8_argument_exits_2() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = temp_dir().expect("a temporary directory is created");
+    let mut command = Command::cargo_bin("mdast-check").expect("the binary resolves");
+    command
+        .env_clear()
+        .current_dir(dir.path())
+        .args(["validate", "--document"])
+        .arg(OsStr::from_bytes(b"\xff.md"))
+        .args(["--schema", "schema.json"]);
+    let output = command.output().expect("the binary runs");
+    assert_eq!(code(&output), 2, "a non-UTF-8 argument exits 2");
+    assert!(
+        !stderr(&output).is_empty(),
+        "standard error must explain the rejection"
+    );
+}
+
 /// A missing `--schema` exits 2 and mentions the schema.
 #[test]
 fn missing_schema_exits_2() {
@@ -197,11 +220,16 @@ fn missing_config_file_exits_2() {
 #[test]
 fn ambient_configuration_is_ignored() {
     let dir = temp_dir().expect("a temporary directory is created");
-    std::fs::write(
-        dir.path().join(".mdast-check.toml"),
-        "[cmds.validate]\nschema = \"s.json\"\n",
-    )
-    .expect("the binary runs");
+    let root = camino::Utf8Path::from_path(dir.path()).expect("the temporary path is UTF-8");
+    let fs = cap_std::fs_utf8::Dir::open_ambient_dir(root, cap_std::ambient_authority())
+        .expect("the temporary directory opens");
+    let contents = "[cmds.validate]\nschema = \"s.json\"\n";
+    fs.write(".mdast-check.toml", contents)
+        .expect("the ambient configuration writes");
+    fs.create_dir_all("config")
+        .expect("the XDG configuration directory creates");
+    fs.write("config/mdast-check.toml", contents)
+        .expect("the XDG configuration writes");
     let output =
         run(dir.path(), &["validate", "--document", "article.md"]).expect("the binary runs");
     assert_eq!(code(&output), 2, "an ambient file is not read");
@@ -209,6 +237,23 @@ fn ambient_configuration_is_ignored() {
         stderr(&output).contains("schema"),
         "the missing-schema message must report no schema: {}",
         stderr(&output)
+    );
+
+    let explicit = run(
+        dir.path(),
+        &[
+            "validate",
+            "--document",
+            "article.md",
+            "--config",
+            ".mdast-check.toml",
+        ],
+    )
+    .expect("the binary runs");
+    assert_eq!(
+        code(&explicit),
+        5,
+        "an explicit --config reaches the placeholder"
     );
 }
 

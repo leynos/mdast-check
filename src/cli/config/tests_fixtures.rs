@@ -50,7 +50,7 @@ fn flags_for(key: &str, value: &str) -> Vec<String> {
         "quiet" => "--quiet",
         other => panic!("unknown key {other}"),
     };
-    vec![flag.to_owned(), value.to_owned()]
+    vec![format!("{flag}={value}")]
 }
 
 /// A witness value for a key, valid for every source.
@@ -67,7 +67,12 @@ fn witness(key: &str) -> &'static str {
 
 /// Parses arguments built from a subset of keys.
 fn args_for(subset: &[&str]) -> ValidateArgs {
-    let mut argv = vec!["mdast-check".to_owned(), "validate".to_owned()];
+    let mut argv = vec![
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
+    ];
     for key in subset {
         argv.extend(flags_for(key, witness(key)));
     }
@@ -123,7 +128,7 @@ fn env_layer_presence_is_exact() {
     }
 }
 
-/// `run` reports through the iterator, never touching the process.
+/// A command-line boolean can override a file's `true` with `false`.
 #[rstest]
 fn boolean_can_be_switched_off() {
     let (_dir, root) = temp_dir();
@@ -267,12 +272,39 @@ fn missing_config_file_is_rejected() {
     );
 }
 
+/// A directory named by `--config` is rejected as not a regular file.
+#[test]
+fn directory_config_file_is_rejected() {
+    let (_dir, root) = temp_dir();
+    let mut validate_args = args_for(&[]);
+    validate_args.config = Some(root.to_string());
+    let env = MapEnv::new().with_current_dir(&root);
+    let error = resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("a directory is not a configuration file");
+    let InvocationError::Config { message, .. } = &error else {
+        panic!("expected a configuration error, got {error:?}");
+    };
+    assert_eq!(
+        *message,
+        MessageId::ConfigFileNotRegular,
+        "a directory must report ConfigFileNotRegular"
+    );
+}
+
 /// An unknown key in a file is rejected and names the key.
 #[rstest]
 #[case::dashed("[cmds.validate]\nfail-fast = true\n", "fail-fast")]
 #[case::root_level("schema = \"s.json\"\n", "schema")]
 #[case::wrong_table("[cmd.validate]\nquiet = true\n", "cmd")]
 #[case::other_subcommand("[cmds.lint]\nquiet = true\n", "lint")]
+#[case::document_key("[cmds.validate]\ndocument = \"a.md\"\n", "document")]
+#[case::config_key("[cmds.validate]\nconfig = \"c.toml\"\n", "config")]
 fn unknown_keys_are_rejected(#[case] contents: &str, #[case] key: &str) {
     let (_dir, root) = temp_dir();
     let config = write_config(&root, "c.toml", contents);

@@ -14,6 +14,9 @@
 mdast-check-about = Markdown 文書の構文木を JSON Schema に対して検証します。
 mdast-check-validate-about = 1 つの Markdown 文書をスキーマに対して検証します。
 
+mdast-check-args-help-help = ヘルプを表示します。
+mdast-check-args-version-help = バージョンを表示します。
+
 mdast-check-validate-args-document-help = 検証する Markdown 文書。標準入力には `-` を使います。
 mdast-check-validate-args-document-value_name = パス
 mdast-check-validate-args-schema-help = 検証に使う JSON Schema 文書。
@@ -33,9 +36,9 @@ mdast-check-validate-args-max_errors-value_name = 件数
 mdast-check-validate-args-quiet-help = 成功時の出力を抑制します。`--quiet` または `--quiet=BOOL` を受け付けます。
 mdast-check-validate-args-quiet-value_name = 真偽値
 
-mdast-check-msg-help-heading-usage = 使用法:
-mdast-check-msg-help-heading-options = オプション:
-mdast-check-msg-help-heading-commands = コマンド:
+mdast-check-msg-usage-heading = 使用法
+mdast-check-msg-options-heading = オプション
+mdast-check-msg-commands-heading = コマンド
 mdast-check-msg-try-help = 詳細は '--help' を実行してください。
 
 mdast-check-msg-value-empty = { $key } を空にすることはできません。
@@ -44,7 +47,8 @@ mdast-check-msg-value-invalid-format = { $key } は `human` または `json` で
 mdast-check-msg-value-invalid-schema-format = { $key } は `json` または `markdoc` である必要があります。`{ $value }` は使えません。
 mdast-check-msg-value-invalid-boolean = { $key } は `true` または `false` である必要があります。`{ $value }` は使えません。
 mdast-check-msg-value-not-positive = { $key } は 1 以上の整数である必要があります。`{ $value }` は使えません。
-mdast-check-msg-argument-repeated = { $key } が複数回指定されました。1 回だけ指定してください。
+mdast-check-msg-missing-value = { $argument } には値が必要です。
+mdast-check-msg-missing-document = 文書が指定されていません。パスを `--document` に渡すか、標準入力には `-` を指定してください。
 mdast-check-msg-missing-schema = スキーマが指定されていません。`--schema` を渡すか、環境変数 `MDAST_CHECK_CMDS_VALIDATE_SCHEMA` を設定するか、構成ファイルの `[cmds.validate]` に `schema` を設定してください。
 mdast-check-msg-config-file-missing = 構成ファイル { $path } を読み込めません。ファイルが見つかりません。
 mdast-check-msg-config-not-regular = 構成ファイル { $path } を読み込めません。通常のファイルではありません。
@@ -61,7 +65,7 @@ clap-error-invalid-value = { $argument } の値が不正です: { $value }
 clap-error-value-validation = { $argument } の値が不正です: { $value }
 clap-error-missing-subcommand = サブコマンドがありません。次のいずれかを指定してください: { $valid_subcommands }
 clap-error-invalid-subcommand = 認識できないサブコマンドです: { $subcommand }
-clap-error-argument-conflict = { $argument } は別の引数と競合しています。
+clap-error-argument-conflict = { $argument } が複数回指定されました。1 回だけ指定してください。
 clap-error-invalid-utf8 = 引数が UTF-8 として正しくありません。
 clap-error-no-equals = { $argument } はフラグと値を `=` で区切って指定してください。
 clap-error-too-many-values = { $argument } に値が多すぎます。

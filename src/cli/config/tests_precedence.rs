@@ -138,3 +138,76 @@ fn resolved_settings_are_typed() {
         "a dash document selects standard input"
     );
 }
+
+/// A chain-order row: the child's value beats its parent's.
+#[test]
+fn chain_order_child_wins() {
+    let (_dir, root) = temp_dir();
+    write_config(
+        &root,
+        "parent.toml",
+        "[cmds.validate]\nschema = \"/abs/s.json\"\nformat = \"json\"\n",
+    );
+    let child = write_config(
+        &root,
+        "child.toml",
+        "extends = \"parent.toml\"\n[cmds.validate]\nformat = \"human\"\n",
+    );
+    let validate_args = parse_validate_args(vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--config"),
+        child.to_string(),
+    ]);
+    let env = MapEnv::new().with_current_dir(&root);
+    let resolved = resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect("the chain resolves");
+    assert_eq!(
+        resolved.report.format,
+        OutputFormat::Human,
+        "the child's format must win over the parent's"
+    );
+}
+
+/// A cross-source row: the environment beats the file.
+#[test]
+fn environment_beats_file() {
+    let (_dir, root) = temp_dir();
+    let config = write_config(
+        &root,
+        "c.toml",
+        "[cmds.validate]\nschema = \"/abs/s.json\"\nformat = \"human\"\n",
+    );
+    let validate_args = parse_validate_args(vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--config"),
+        config.to_string(),
+    ]);
+    let env = MapEnv::new()
+        .with_current_dir(&root)
+        .with_var("MDAST_CHECK_CMDS_VALIDATE_FORMAT", "json");
+    let resolved = resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect("the configuration resolves");
+    assert_eq!(
+        resolved.report.format,
+        OutputFormat::Json,
+        "the environment must win over the file"
+    );
+}

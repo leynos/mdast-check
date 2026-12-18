@@ -102,7 +102,7 @@ fn consumer_bundle(
 /// let localizer = build_localizer(&ortho_config::langid!("en"), &catalogues);
 /// assert_eq!(
 ///     render(&localizer, MessageId::ValidationUnavailable),
-///     "document validation is not implemented yet",
+///     "Document validation is not implemented yet.",
 /// );
 /// ```
 #[must_use]

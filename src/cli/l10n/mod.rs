@@ -34,6 +34,8 @@ pub(crate) mod localizer;
 #[cfg(test)]
 pub(crate) mod pseudo;
 #[cfg(test)]
+mod snapshots_tests;
+#[cfg(test)]
 mod tests;
 
 pub use catalogue::{CatalogueError, Catalogues};
@@ -61,8 +63,10 @@ pub enum MessageId {
     ValueInvalidBoolean,
     /// `--max-errors` was not a positive integer.
     ValueNotPositive,
-    /// A flag was supplied more than once.
-    ArgumentRepeated,
+    /// A command-line option that takes a value was given without one.
+    MissingValue,
+    /// No document was given on the command line.
+    MissingDocument,
     /// No schema was resolved from any source.
     MissingSchema,
     /// A configuration file could not be read.
@@ -97,14 +101,15 @@ pub enum MessageId {
 
 impl MessageId {
     /// Every identifier, so tests can check callers against it.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::ValueEmpty,
         Self::ValueSchemaDashReserved,
         Self::ValueInvalidFormat,
         Self::ValueInvalidSchemaFormat,
         Self::ValueInvalidBoolean,
         Self::ValueNotPositive,
-        Self::ArgumentRepeated,
+        Self::MissingValue,
+        Self::MissingDocument,
         Self::MissingSchema,
         Self::ConfigFileMissing,
         Self::ConfigFileNotRegular,
@@ -141,7 +146,8 @@ impl MessageId {
             Self::ValueInvalidSchemaFormat => "mdast-check-msg-value-invalid-schema-format",
             Self::ValueInvalidBoolean => "mdast-check-msg-value-invalid-boolean",
             Self::ValueNotPositive => "mdast-check-msg-value-not-positive",
-            Self::ArgumentRepeated => "mdast-check-msg-argument-repeated",
+            Self::MissingValue => "mdast-check-msg-missing-value",
+            Self::MissingDocument => "mdast-check-msg-missing-document",
             Self::MissingSchema => "mdast-check-msg-missing-schema",
             Self::ConfigFileMissing => "mdast-check-msg-config-file-missing",
             Self::ConfigFileNotRegular => "mdast-check-msg-config-not-regular",
@@ -152,9 +158,9 @@ impl MessageId {
             Self::EnvNonUtf8 => "mdast-check-msg-env-non-utf8",
             Self::ValidationUnavailable => "mdast-check-msg-validation-unavailable",
             Self::TryHelp => "mdast-check-msg-try-help",
-            Self::HelpHeadingUsage => "mdast-check-msg-help-heading-usage",
-            Self::HelpHeadingOptions => "mdast-check-msg-help-heading-options",
-            Self::HelpHeadingCommands => "mdast-check-msg-help-heading-commands",
+            Self::HelpHeadingUsage => "mdast-check-msg-usage-heading",
+            Self::HelpHeadingOptions => "mdast-check-msg-options-heading",
+            Self::HelpHeadingCommands => "mdast-check-msg-commands-heading",
             Self::AboutRoot => "mdast-check-about",
             Self::AboutValidate => "mdast-check-validate-about",
         }
