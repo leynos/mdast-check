@@ -3,7 +3,18 @@ name = "mdast_check"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "mdast-check"
+path = "src/main.rs"
+doc = false
+
 [dependencies]
+camino = { version = "1.2.6", features = ["serde1"] }
+clap = { version = "4.6.9", features = ["derive", "string"] }
+fluent-bundle = "0.16.0"
+ortho_config = "0.11.0"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
@@ -68,9 +79,21 @@ result_large_err                    = "deny"
 
 [lints.rust]
 missing_docs                        = "deny"
+# `inventory`, expanded into this crate by `rstest-bdd`, names the QNX target.
+# Declaring it here keeps `unexpected_cfgs` quiet without a blanket allow.
+unexpected_cfgs                     = { level = "warn", check-cfg = ['cfg(target_os, values("qnx"))'] }
 
 [lints.rustdoc]
 missing_crate_level_docs            = "deny"
 
 [dev-dependencies]
+assert_cmd = "2.2.2"
+cap-std = { version = "4.0.3", features = ["fs_utf8"] }
+googletest = "0.14.4"
+insta = "1.49.0"
+pretty_assertions = "1.4.1"
+proptest = "1.12.0"
 rstest = "0.29.0"
+rstest-bdd = "0.6.0"
+rstest-bdd-macros = "0.6.0"
+tempfile = "3.27.0"

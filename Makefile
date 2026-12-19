@@ -2,7 +2,7 @@
 	spelling workflow-contracts
 
 
-TARGET ?= mdast_check
+TARGET ?= mdast-check
 
 CARGO ?= cargo
 BUILD_JOBS ?=

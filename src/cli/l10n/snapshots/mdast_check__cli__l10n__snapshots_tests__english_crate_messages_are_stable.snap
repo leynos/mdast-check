@@ -1,0 +1,38 @@
+---
+source: src/cli/l10n/snapshots_tests.rs
+expression: rendered
+---
+mdast-check-msg-value-empty = schema must not be empty.
+mdast-check-msg-value-schema-dash-reserved = schema must not be `-`, which means standard input for the document; write `./-` for a file named `-`.
+mdast-check-msg-value-invalid-format = schema must be `human` or `json`, not `x`.
+mdast-check-msg-value-invalid-schema-format = schema must be `json` or `markdoc`, not `x`.
+mdast-check-msg-value-invalid-boolean = schema must be `true` or `false`, not `x`.
+mdast-check-msg-value-not-positive = schema must be a positive whole number, not `x`.
+mdast-check-msg-missing-value = --document <PATH> requires a value.
+mdast-check-msg-missing-document = No document given; pass `--document` with a path, or `-` for standard input.
+mdast-check-msg-missing-schema = No schema given; pass `--schema`, set `MDAST_CHECK_CMDS_VALIDATE_SCHEMA`, or set `schema` under `[cmds.validate]` in a configuration file.
+mdast-check-msg-config-file-missing = Cannot read configuration file c.toml: file not found.
+mdast-check-msg-config-not-regular = Cannot read configuration file c.toml: not a regular file.
+mdast-check-msg-config-malformed = Cannot read configuration file c.toml: the file is malformed or not valid TOML.
+mdast-check-msg-config-unsupported-format = Cannot read configuration file c.toml: the file format is not supported; use TOML.
+mdast-check-msg-config-unreadable = Cannot read configuration file c.toml: the file could not be read.
+mdast-check-msg-config-expected-string = Configuration file c.toml: `schema` must be a string.
+mdast-check-msg-config-expected-boolean = Configuration file c.toml: `schema` must be `true` or `false`.
+mdast-check-msg-config-expected-integer = Configuration file c.toml: `schema` must be a positive whole number.
+mdast-check-msg-config-expected-table = Configuration file c.toml: `schema` must be a table.
+mdast-check-msg-config-path-unresolved = Cannot resolve configuration file c.toml against the working directory.
+mdast-check-msg-config-working-directory-non-utf8 = Cannot resolve configuration file c.toml against the working directory: the working directory is not valid UTF-8.
+mdast-check-msg-config-merge-failed = Cannot combine configuration values from the configured sources.
+mdast-check-msg-config-unknown-key = c.toml: unknown configuration key `schema`; accepted keys are schema, schema_format, format, fail_fast, max_errors, and quiet under [cmds.validate].
+mdast-check-msg-config-extends-cycle = Configuration file c.toml extends itself in a cycle: a -> b
+mdast-check-msg-config-extends-non-empty = Configuration file c.toml: `extends` must be a non-empty string.
+mdast-check-msg-env-unknown-variable = Unknown environment variable VAR; accepted names are MDAST_CHECK_CMDS_VALIDATE_SCHEMA, MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT, MDAST_CHECK_CMDS_VALIDATE_FORMAT, MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST, MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS, and MDAST_CHECK_CMDS_VALIDATE_QUIET.
+mdast-check-msg-env-non-utf8 = Environment variable VAR is not valid UTF-8.
+mdast-check-msg-validation-unavailable = Document validation is not implemented yet.
+mdast-check-msg-diagnostic = error: example error
+mdast-check-msg-try-help = For more information, try '--help'.
+mdast-check-msg-usage-heading = Usage
+mdast-check-msg-options-heading = Options
+mdast-check-msg-commands-heading = Commands
+mdast-check-about = Validate a Markdown document's syntax tree against a JSON Schema.
+mdast-check-validate-about = Validate one Markdown document against a schema.

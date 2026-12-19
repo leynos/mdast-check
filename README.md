@@ -5,12 +5,28 @@ https://deepwiki.com/leynos/mdast-check)
 
 This is a generated project using [Copier](https://copier.readthedocs.io/).
 
+## Use `mdast-check`
+
+`mdast-check` validates a Markdown document's syntax tree against a JSON
+Schema. This is release 0.1.0, an early-adopter release: the validation
+pipeline is not implemented yet, so a correct invocation exits `5` until
+roadmap item 1.3.2 lands. The command surface, configuration, and localization
+are in place.
+
+<!-- tested-example: readme-usage -->
+```sh
+target/debug/mdast-check validate --document docs/users-guide.md --schema schema/article.json
+```
+
+See the [user's guide](docs/users-guide.md) for the flags, configuration file
+and environment variables, locale selection, and exit codes.
+
 ## Build standard
 
-Development builds (`make test`, `make lint`, `make typecheck` and the debug
-build) use the parallel `rustc` frontend (`-Zthreads=8`) and, on Linux, the
-`mold` linker. Install `mold` before building on Linux: the configuration names
-it, so a build without it fails at link time (on Debian or Ubuntu,
+Development builds (`make test`, `make lint`, and the debug build) use the
+parallel `rustc` frontend (`-Zthreads=8`) and, on Linux, the `mold` linker.
+Install `mold` before building on Linux: the configuration names it, so a build
+without it fails at link time (on Debian or Ubuntu,
 `sudo apt-get install mold`). macOS keeps its platform linker, because `mold`
 ships for Linux only.
 

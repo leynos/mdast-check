@@ -9,14 +9,20 @@ and keeps phases, steps, and tasks measurable.
 
 ### 1.1. Establish the command and configuration shell
 
-- [ ] 1.1.1. Implement the root CLI command with a `validate` subcommand.
+- [x] 1.1.1. Implement the root CLI command with a `validate` subcommand.
   See `mdast-schema-validation-cli-design.md` §User-facing contract.
-  - [ ] Parse `--document`, `--schema`, `--schema-format`, `--config`,
+  - [x] Parse `--document`, `--schema`, `--schema-format`, `--config`,
     `--format`, `--fail-fast`, `--max-errors`, and `--quiet`.
-  - [ ] Load configuration through `ortho-config` v0.8.0 with CLI overrides
-    taking precedence over config file values.
-  - [ ] Return stable exit codes for success, validation failure, invalid
+  - [x] Load configuration through `ortho-config` v0.11.0 from a `--config`
+    file and `MDAST_CHECK_CMDS_VALIDATE_*` environment variables, with CLI
+    overrides taking precedence over environment values, and environment
+    values over config file values.
+  - [x] Localize command help and argument-parsing errors through
+    `ortho-config` v0.11.0. Localizable output; English and Japanese shipped.
+  - [x] Return stable exit codes for success, validation failure, invalid
     invocation, schema failure, Markdown parse failure, and internal failure.
+    Contract and mapping; codes 1, 3, and 4 become reachable with 1.2.1 to
+    1.3.2, and a correct run exits 5 until 1.3.2 replaces the placeholder.
 - [ ] 1.1.2. Define the crate-local error taxonomy.
   See `mdast-schema-validation-cli-design.md` §Diagnostics design.
   - [ ] Implement `thiserror` domain error types for CLI, schema, parsing, and
@@ -56,6 +62,9 @@ and keeps phases, steps, and tasks measurable.
   - [ ] Preserve both schema path and instance path in every normalized
     failure.
   - [ ] Add unit tests for validator error normalization.
+  - [ ] Replace `PendingPipeline` in `src/pipeline/` with the real
+    validation pipeline; a valid document then exits `0` and the tripwire
+    test `placeholder_pipeline_exits_5_until_1_3_2` is replaced.
 
 ## 2. Deliver friendly diagnostics and stable outputs
 
