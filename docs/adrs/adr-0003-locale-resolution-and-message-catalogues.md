@@ -123,9 +123,10 @@ more information, try '--help'." tail. The decision therefore also:
 
 `ortho_config` drops empty context values before formatting a catalogue message.
 `clap` reports a valued option given without a value as `InvalidValue` with an
-empty value, so `clap-error-invalid-value` cannot interpolate `{ $value }` and
-the upstream helper returns the English `clap` error unchanged.
-`cli::run::usage_error_message` recognizes that shape and renders
+empty value, and a numeric value parser reports an empty attached value as
+`ValueValidation`, so the catalogues cannot interpolate `{ $value }` and the
+upstream helper returns the English `clap` error unchanged.
+`cli::run::usage_error_message` recognizes both shapes and renders
 `mdast-check-msg-missing-value` with the argument name, so no English leaks
 without changing `ortho_config`.
 

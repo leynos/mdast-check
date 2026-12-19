@@ -16,8 +16,10 @@ use camino::Utf8PathBuf;
 use cap_std::fs_utf8::Dir;
 use ortho_config::{EnvSource, MapEnv, ScanEnvSource};
 
-use super::tests::run_args;
+use super::tests::{RecordingPipeline, RenderedOutput, run_args};
+use super::tests_localized::pseudo_catalogues;
 use super::{RunContext, Streams, run};
+use crate::app::pipeline::Verdict;
 use crate::cli::l10n::Catalogues;
 use crate::outcome::RunOutcome;
 use crate::pipeline::PendingPipeline;
@@ -264,4 +266,103 @@ fn japanese_non_utf8_working_directory_names_config() {
         stderr.contains("conf.toml"),
         "the diagnostic must name the requested config, got {stderr:?}"
     );
+}
+
+/// Environment-variable errors are rendered from the pseudo catalogue.
+#[test]
+fn pseudo_locale_environment_errors_are_localized() {
+    let catalogues = pseudo_catalogues();
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let cases = [
+        (
+            MapEnv::new()
+                .with_var("LANG", "qaa")
+                .with_var("MDAST_CHECK_CMDS_VALIDATE_BOGUS", "1"),
+            "unknown environment variable",
+        ),
+        (
+            MapEnv::new()
+                .with_var("LANG", "qaa")
+                .with_var("MDAST_CHECK_CMDS_VALIDATE_QUIET", "maybe"),
+            "wrongly typed environment value",
+        ),
+    ];
+    for (env, label) in cases {
+        let (outcome, stdout, stderr) = run_args(
+            &[
+                "mdast-check",
+                "validate",
+                "--document",
+                "a.md",
+                "--schema",
+                "s.json",
+            ],
+            &pipeline,
+            &env,
+            &catalogues,
+        );
+        assert_eq!(
+            outcome,
+            RunOutcome::InvalidInvocation,
+            "{label} must exit 2"
+        );
+        assert!(stdout.is_empty(), "{label} must write nothing to stdout");
+        RenderedOutput {
+            text: &stderr,
+            label,
+        }
+        .assert_localized();
+    }
+    assert_eq!(
+        pipeline.calls(),
+        0,
+        "environment errors must not call the pipeline"
+    );
+}
+
+/// A non-UTF-8 environment value is rendered from the pseudo catalogue.
+#[cfg(unix)]
+#[test]
+fn pseudo_locale_non_utf8_environment_is_localized() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let catalogues = pseudo_catalogues();
+    let mut env = MapEnv::new().with_var("LANG", "qaa");
+    env.insert(
+        "MDAST_CHECK_CMDS_VALIDATE_SCHEMA",
+        OsString::from_vec(vec![b'/', 0xff]),
+    );
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let (outcome, stdout, stderr) = run_args(
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+        ],
+        &pipeline,
+        &env,
+        &catalogues,
+    );
+    assert_eq!(
+        outcome,
+        RunOutcome::InvalidInvocation,
+        "a non-UTF-8 environment value must exit 2"
+    );
+    assert_eq!(
+        pipeline.calls(),
+        0,
+        "a non-UTF-8 environment value must not call the pipeline"
+    );
+    assert!(
+        stdout.is_empty(),
+        "a non-UTF-8 environment value must write nothing to stdout"
+    );
+    RenderedOutput {
+        text: &stderr,
+        label: "non-UTF-8 environment value",
+    }
+    .assert_localized();
 }

@@ -5,16 +5,15 @@ expression: rendered
 clap-error-argument-conflict
 clap-error-invalid-subcommand
 clap-error-invalid-utf8
-clap-error-invalid-utf8-argument
 clap-error-invalid-value
 clap-error-missing-argument
 clap-error-missing-subcommand
 clap-error-no-equals
 clap-error-too-few-values
 clap-error-too-many-values
-clap-error-unexpected-argument
 clap-error-unknown-argument
 clap-error-value-validation
+clap-error-wrong-number-of-values
 mdast-check-about
 mdast-check-args-help-help
 mdast-check-args-version-help

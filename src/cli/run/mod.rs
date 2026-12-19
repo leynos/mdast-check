@@ -64,6 +64,8 @@ mod tests_io;
 #[cfg(test)]
 mod tests_localized;
 #[cfg(test)]
+mod tests_localized_config;
+#[cfg(test)]
 mod tests_property;
 
 /// Where a run writes its two streams.
@@ -235,10 +237,11 @@ fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localize
 /// Returns the localized first line of a `clap` usage error.
 ///
 /// `clap` reports an option that was given without a value as `InvalidValue`
-/// with an empty value; `ortho_config` drops empty contexts, so its catalogue
-/// lookup fails and leaves the English `clap` sentence in place. This function
-/// recognizes that shape and renders the catalogue's missing-value message
-/// instead.
+/// with an empty value, and a numeric value parser reports an empty attached
+/// value as `ValueValidation`; `ortho_config` drops empty contexts, so its
+/// catalogue lookup fails and leaves the English `clap` sentence in place. This
+/// function recognizes both shapes and renders the catalogue's missing-value
+/// message instead.
 #[must_use]
 pub(crate) fn usage_error_message(
     error: &clap::Error,
@@ -256,9 +259,12 @@ pub(crate) fn usage_error_message(
     first.strip_prefix("error: ").unwrap_or(first).to_owned()
 }
 
-/// Returns the argument named by an empty `InvalidValue` error, if this is one.
+/// Returns the argument named by an empty value error, if this is one.
 fn missing_value_argument(error: &clap::Error) -> Option<&str> {
-    if error.kind() != clap::error::ErrorKind::InvalidValue {
+    if !matches!(
+        error.kind(),
+        clap::error::ErrorKind::InvalidValue | clap::error::ErrorKind::ValueValidation
+    ) {
         return None;
     }
     let is_empty = matches!(

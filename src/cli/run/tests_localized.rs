@@ -1,17 +1,17 @@
-//! Pseudo-locale and Japanese run-boundary tests for localized diagnostics.
+//! Pseudo-locale run-boundary localization helpers and mapped `clap` errors.
 //!
-//! These tests drive [`super::run`] with the generated `qaa` catalogue and the
-//! shipped Japanese catalogue. They cover argument errors, configuration-file
-//! failures, and the placeholder diagnostic, and reject parser English that
-//! leaks through interpolation.
+//! The pseudo-locale output tests cover help, version, invocation errors, and
+//! environment errors in sibling modules. This module owns their shared
+//! catalogue fixture and line scan, and exercises every mapped `clap` error kind
+//! through the same diagnostic renderer the run boundary uses.
 
-use camino::Utf8Path;
-use ortho_config::MapEnv;
-use rstest::rstest;
+use ortho_config::{MapEnv, langid};
 
-use super::tests::{RecordingPipeline, run_args};
-use crate::app::pipeline::{PipelineFailure, Verdict};
-use crate::cli::l10n::Catalogues;
+use super::tests::{RecordingPipeline, RenderedOutput, run_args};
+use super::{diagnostic, localized_command};
+use crate::app::pipeline::{InternalFailureKind, PipelineFailure, Verdict};
+use crate::cli::error::InvocationError;
+use crate::cli::l10n::{Catalogues, build_localizer};
 use crate::outcome::RunOutcome;
 
 /// The pseudo-locale catalogues: English plus the generated `qaa` catalogue.
@@ -32,13 +32,16 @@ pub(super) fn pseudo_catalogues() -> Catalogues {
 struct LocalizedCase {
     /// The argument vector to run.
     argv: &'static [&'static str],
-    /// Whether the placeholder pipeline should be used.
-    uses_placeholder: bool,
     /// The outcome the run must produce.
     expected: RunOutcome,
     /// A label for assertion messages.
     label: &'static str,
 }
+
+/// The expected outcome for an invocation error case.
+const ERROR: RunOutcome = RunOutcome::InvalidInvocation;
+/// The expected outcome for the placeholder pipeline case.
+const PLACEHOLDER: RunOutcome = RunOutcome::InternalFailure;
 
 /// The fixtures shared by every localized-error case.
 struct LocalizedContext<'a> {
@@ -52,60 +55,112 @@ struct LocalizedContext<'a> {
     catalogues: &'a Catalogues,
 }
 
-/// One configuration-error case under a selected locale.
-struct ConfigErrorCase {
-    /// The locale variable used for the run.
-    language: &'static str,
-    /// The configuration file name.
-    filename: &'static str,
-    /// The configuration file contents.
-    contents: &'static str,
-    /// A fragment the diagnostic must contain.
-    expected: &'static str,
-    /// Whether the output must carry the pseudo-locale marker.
-    has_pseudo_marker: bool,
-}
-
 /// English fragments that must never reach localized output.
-const ENGLISH_LEAK_TOKENS: [&str; 14] = [
+pub(super) const ENGLISH_LEAK_TOKENS: [&str; 28] = [
     "No schema given",
     "must be",
     "For more information",
     "not implemented yet",
     "Unexpected argument",
+    "unexpected argument",
+    "Unknown argument",
+    "unknown argument",
     "a value is required",
     "requires a value",
     "invalid type",
     "expected",
+    "invalid value",
+    "cannot be used",
+    "unrecognized subcommand",
+    "Usage:",
+    "Options:",
+    "Commands:",
+    "possible values",
+    "Print help",
+    "Print version",
     "unknown field",
     "TOML parse error",
     "json5 feature disabled",
     "line 1",
     "error: ",
+    "too many values",
+    "needs more values",
 ];
 
 /// The cases exercised under the pseudo-locale.
-const LOCALIZED_CASES: [LocalizedCase; 6] = [
-    LocalizedCase {
-        argv: &["mdast-check", "validate", "--colour"],
-        uses_placeholder: false,
-        expected: RunOutcome::InvalidInvocation,
-        label: "unknown flag",
-    },
-    LocalizedCase {
-        argv: &["mdast-check", "validate", "--document"],
-        uses_placeholder: false,
-        expected: RunOutcome::InvalidInvocation,
-        label: "missing value",
-    },
-    LocalizedCase {
-        argv: &["mdast-check", "validate", "--document", "a.md"],
-        uses_placeholder: false,
-        expected: RunOutcome::InvalidInvocation,
-        label: "missing schema",
-    },
-    LocalizedCase {
-        argv: &[
+const LOCALIZED_CASES: [(&[&str], RunOutcome, &str); 19] = [
+    (
+        &["mdast-check", "validate", "--colour"],
+        ERROR,
+        "unknown flag",
+    ),
+    (&["mdast-check", "lint"], ERROR, "invalid subcommand"),
+    (&["mdast-check"], ERROR, "missing subcommand"),
+    (&["mdast-check", "validate"], ERROR, "missing document"),
+    (
+        &["mdast-check", "validate", "--document"],
+        ERROR,
+        "missing value",
+    ),
+    (&["mdast-check", "--help=1"], ERROR, "too many values"),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--max-errors=",
+        ],
+        ERROR,
+        "empty number",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--max-errors",
+            "1,2",
+        ],
+        ERROR,
+        "invalid number",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a",
+            "--document",
+            "b",
+        ],
+        ERROR,
+        "repeated argument",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--quiet",
+            "false",
+        ],
+        ERROR,
+        "space-separated boolean",
+    ),
+    (
+        &["mdast-check", "validate", "--document", "a.md"],
+        ERROR,
+        "missing schema",
+    ),
+    (
+        &[
             "mdast-check",
             "validate",
             "--document",
@@ -113,12 +168,69 @@ const LOCALIZED_CASES: [LocalizedCase; 6] = [
             "--schema",
             "-",
         ],
-        uses_placeholder: false,
-        expected: RunOutcome::InvalidInvocation,
-        label: "schema dash",
-    },
-    LocalizedCase {
-        argv: &[
+        ERROR,
+        "schema dash",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "",
+        ],
+        ERROR,
+        "empty schema",
+    ),
+    (
+        &["mdast-check", "validate", "--document", ""],
+        ERROR,
+        "empty document",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--format",
+            "xml",
+        ],
+        ERROR,
+        "invalid format",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--schema-format",
+            "xml",
+        ],
+        ERROR,
+        "invalid schema format",
+    ),
+    (
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--quiet=maybe",
+        ],
+        ERROR,
+        "invalid boolean",
+    ),
+    (
+        &[
             "mdast-check",
             "validate",
             "--document",
@@ -128,12 +240,11 @@ const LOCALIZED_CASES: [LocalizedCase; 6] = [
             "--max-errors",
             "0",
         ],
-        uses_placeholder: false,
-        expected: RunOutcome::InvalidInvocation,
-        label: "zero cap",
-    },
-    LocalizedCase {
-        argv: &[
+        ERROR,
+        "zero cap",
+    ),
+    (
+        &[
             "mdast-check",
             "validate",
             "--document",
@@ -141,25 +252,14 @@ const LOCALIZED_CASES: [LocalizedCase; 6] = [
             "--schema",
             "s.json",
         ],
-        uses_placeholder: true,
-        expected: RunOutcome::InternalFailure,
-        label: "placeholder",
-    },
+        PLACEHOLDER,
+        "placeholder",
+    ),
 ];
 
-/// Checks that localized output contains no raw parser English.
-fn assert_no_english_leak(stderr: &str, label: &str) {
-    for token in ENGLISH_LEAK_TOKENS {
-        assert!(
-            !stderr.contains(token),
-            "{label} must not leak English {token:?}, got {stderr:?}"
-        );
-    }
-}
-
-/// Checks one pseudo-locale case for outcome, stream, and English leaks.
+/// Checks one pseudo-locale case for outcome, stream, and full-output leaks.
 fn assert_localized_case(case: &LocalizedCase, context: &LocalizedContext<'_>) {
-    let pipeline = if case.uses_placeholder {
+    let pipeline = if case.expected == RunOutcome::InternalFailure {
         context.placeholder
     } else {
         context.valid
@@ -175,17 +275,11 @@ fn assert_localized_case(case: &LocalizedCase, context: &LocalizedContext<'_>) {
         "{} must write nothing to stdout",
         case.label
     );
-    assert!(
-        stderr.contains('⟦'),
-        "{} must render catalogue text, got {stderr:?}",
-        case.label
-    );
-    assert!(
-        stderr.starts_with('⟦'),
-        "{} must start with the localized diagnostic prefix, got {stderr:?}",
-        case.label
-    );
-    assert_no_english_leak(&stderr, case.label);
+    RenderedOutput {
+        text: &stderr,
+        label: case.label,
+    }
+    .assert_localized();
 }
 
 /// Under the pseudo-locale every invocation error and the placeholder are
@@ -196,7 +290,7 @@ fn pseudo_locale_errors_are_localized() {
     let env = MapEnv::new().with_var("LANG", "qaa");
     let valid = RecordingPipeline::new(Ok(Verdict::Valid));
     let placeholder = RecordingPipeline::new(Err(PipelineFailure::Internal(
-        crate::app::pipeline::InternalFailureKind::ValidationUnavailable,
+        InternalFailureKind::ValidationUnavailable,
     )));
     let context = LocalizedContext {
         valid: &valid,
@@ -204,163 +298,73 @@ fn pseudo_locale_errors_are_localized() {
         env: &env,
         catalogues: &catalogues,
     };
-    for case in &LOCALIZED_CASES {
-        assert_localized_case(case, &context);
+    for &(argv, expected, label) in &LOCALIZED_CASES {
+        let case = LocalizedCase {
+            argv,
+            expected,
+            label,
+        };
+        assert_localized_case(&case, &context);
     }
 }
 
-/// Writes a configuration file into a fresh directory and runs validation
-/// against it in the selected language.
-fn run_config_error(
-    case: &ConfigErrorCase,
-    catalogues: &Catalogues,
-) -> (RunOutcome, String, String) {
-    let dir = tempfile::tempdir().expect("a temporary directory is created");
-    let root = Utf8Path::from_path(dir.path()).expect("the temporary path is UTF-8");
-    let fs = cap_std::fs_utf8::Dir::open_ambient_dir(root, cap_std::ambient_authority())
-        .expect("the temporary directory opens");
-    fs.write(case.filename, case.contents)
-        .expect("the configuration file writes");
-    let env = MapEnv::new()
-        .with_current_dir(dir.path())
-        .with_var("LANG", case.language);
-    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
-    run_args(
-        &[
-            "mdast-check",
-            "validate",
-            "--document",
-            "a.md",
-            "--config",
-            case.filename,
-        ],
-        &pipeline,
-        &env,
-        catalogues,
-    )
-}
+/// The `clap` error kinds that map to catalogue error identifiers.
+const MAPPED_ERROR_KINDS: [clap::error::ErrorKind; 13] = [
+    clap::error::ErrorKind::ArgumentConflict,
+    clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+    clap::error::ErrorKind::InvalidSubcommand,
+    clap::error::ErrorKind::InvalidUtf8,
+    clap::error::ErrorKind::InvalidValue,
+    clap::error::ErrorKind::MissingRequiredArgument,
+    clap::error::ErrorKind::MissingSubcommand,
+    clap::error::ErrorKind::NoEquals,
+    clap::error::ErrorKind::TooFewValues,
+    clap::error::ErrorKind::TooManyValues,
+    clap::error::ErrorKind::UnknownArgument,
+    clap::error::ErrorKind::ValueValidation,
+    clap::error::ErrorKind::WrongNumberOfValues,
+];
 
-/// Configuration-file errors render from the selected catalogue without parser
-/// English in any category.
-#[rstest]
-#[case::pseudo_malformed(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.toml",
-    contents: "not toml at all\n",
-    expected: "c.toml",
-    has_pseudo_marker: true,
-})]
-#[case::pseudo_wrong_type(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.toml",
-    contents: "[cmds.validate]\nfail_fast = \"yes\"\n",
-    expected: "fail_fast",
-    has_pseudo_marker: true,
-})]
-#[case::pseudo_unknown_key(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.toml",
-    contents: "[cmds.validate]\nunknown = true\n",
-    expected: "unknown",
-    has_pseudo_marker: true,
-})]
-#[case::pseudo_cmds_array(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.toml",
-    contents: "cmds = []\n",
-    expected: "cmds",
-    has_pseudo_marker: true,
-})]
-#[case::pseudo_validate_array(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.toml",
-    contents: "[cmds]\nvalidate = []\n",
-    expected: "validate",
-    has_pseudo_marker: true,
-})]
-#[case::pseudo_unsupported(ConfigErrorCase {
-    language: "qaa",
-    filename: "c.json",
-    contents: "[cmds.validate]\n",
-    expected: "c.json",
-    has_pseudo_marker: true,
-})]
-#[case::japanese_malformed(ConfigErrorCase {
-    language: "ja",
-    filename: "c.toml",
-    contents: "not toml at all\n",
-    expected: "構成ファイル",
-    has_pseudo_marker: false,
-})]
-#[case::japanese_wrong_type(ConfigErrorCase {
-    language: "ja",
-    filename: "c.toml",
-    contents: "[cmds.validate]\nfail_fast = \"yes\"\n",
-    expected: "構成ファイル",
-    has_pseudo_marker: false,
-})]
-#[case::japanese_unknown_key(ConfigErrorCase {
-    language: "ja",
-    filename: "c.toml",
-    contents: "[cmds.validate]\nunknown = true\n",
-    expected: "不明な構成キー",
-    has_pseudo_marker: false,
-})]
-#[case::japanese_validate_array(ConfigErrorCase {
-    language: "ja",
-    filename: "c.toml",
-    contents: "[cmds]\nvalidate = []\n",
-    expected: "テーブル",
-    has_pseudo_marker: false,
-})]
-#[case::japanese_unsupported(ConfigErrorCase {
-    language: "ja",
-    filename: "c.json",
-    contents: "[cmds.validate]\n",
-    expected: "対応していない",
-    has_pseudo_marker: false,
-})]
-fn config_errors_are_localized(#[case] case: ConfigErrorCase) {
-    let catalogues = if case.has_pseudo_marker {
-        pseudo_catalogues()
-    } else {
-        Catalogues::shipped()
-    };
-    let (outcome, stdout, stderr) = run_config_error(&case, &catalogues);
-    assert_eq!(
-        outcome,
-        RunOutcome::InvalidInvocation,
-        "{} must exit 2",
-        case.filename
+/// Builds a synthetic error with every placeable its catalogue entry needs.
+fn mapped_clap_error(kind: clap::error::ErrorKind) -> clap::Error {
+    use clap::error::{ContextKind, ContextValue};
+
+    let mut error = clap::Error::raw(kind, "synthetic error");
+    error.insert(
+        ContextKind::InvalidArg,
+        ContextValue::String("--document <PATH>".to_owned()),
     );
-    assert!(
-        stdout.is_empty(),
-        "{} error must write nothing to stdout",
-        case.filename
+    error.insert(
+        ContextKind::InvalidValue,
+        ContextValue::String("value".to_owned()),
     );
-    if case.has_pseudo_marker {
-        assert!(
-            stderr.contains('⟦'),
-            "{} error must render catalogue text, got {stderr:?}",
-            case.filename
-        );
-        assert!(
-            stderr.starts_with('⟦'),
-            "{} error must start with the localized diagnostic prefix, got {stderr:?}",
-            case.filename
-        );
-    } else {
-        assert!(
-            stderr.starts_with("エラー: "),
-            "{} error must start with the Japanese diagnostic prefix, got {stderr:?}",
-            case.filename
+    if kind == clap::error::ErrorKind::InvalidSubcommand {
+        error.insert(
+            ContextKind::InvalidSubcommand,
+            ContextValue::String("lint".to_owned()),
         );
     }
-    assert!(
-        stderr.contains(case.expected),
-        "{} error must contain {}, got {stderr:?}",
-        case.filename,
-        case.expected
-    );
-    assert_no_english_leak(&stderr, case.filename);
+    error
+}
+
+/// Every mapped `clap` error kind renders localized diagnostics.
+#[test]
+fn pseudo_locale_every_mapped_clap_error_kind_is_localized() {
+    let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&langid!("qaa"), &catalogues);
+    let command = localized_command(localizer.as_ref());
+    for kind in MAPPED_ERROR_KINDS {
+        let error = ortho_config::localize_clap_error_with_command(
+            mapped_clap_error(kind),
+            localizer.as_ref(),
+            Some(&command),
+        );
+        let text = diagnostic(&InvocationError::usage(error), localizer.as_ref());
+        let label = format!("clap error {kind:?}");
+        RenderedOutput {
+            text: &text,
+            label: &label,
+        }
+        .assert_localized();
+    }
 }

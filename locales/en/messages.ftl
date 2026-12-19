@@ -87,5 +87,4 @@ clap-error-invalid-utf8 = The arguments are not valid UTF-8.
 clap-error-no-equals = { $argument } must be written with `=` between the flag and its value.
 clap-error-too-many-values = { $argument } was given too many values.
 clap-error-too-few-values = { $argument } needs more values.
-clap-error-unexpected-argument = Unexpected argument: { $argument }
-clap-error-invalid-utf8-argument = An argument is not valid UTF-8.
+clap-error-wrong-number-of-values = { $argument } was given the wrong number of values.

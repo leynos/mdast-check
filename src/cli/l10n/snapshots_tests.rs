@@ -5,12 +5,11 @@
 //! deliberate change to wording or to an upstream identifier appears as a
 //! reviewable snapshot diff rather than passing silently.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use ortho_config::langid;
+use rstest::rstest;
 
-use super::tests::CLAP_ERROR_IDENTIFIERS;
 use super::{Catalogues, MessageId, build_localizer, render, render_with};
 
 /// Renders a message with every placeable supplied.
@@ -49,22 +48,28 @@ fn english_crate_messages_are_stable() {
     insta::assert_snapshot!(rendered);
 }
 
-/// The sorted required identifier set is stable.
+/// Every English message renders to its expected literal.
+#[rstest]
+#[case::missing_schema(MessageId::MissingSchema, "No schema given")]
+#[case::validation_unavailable(MessageId::ValidationUnavailable, "not implemented yet")]
+#[case::try_help(MessageId::TryHelp, "For more information")]
+fn english_messages_have_expected_text(#[case] message: MessageId, #[case] expected: &str) {
+    let catalogues = Catalogues::shipped();
+    let localizer = build_localizer(&langid!("en"), &catalogues);
+    let text = render(localizer.as_ref(), message);
+    assert!(
+        text.contains(expected),
+        "{message:?} should contain {expected:?}, got {text:?}"
+    );
+}
+
+/// The sorted recorded required identifier set is stable.
 #[test]
 fn required_identifier_set_is_stable() {
-    let identifiers: BTreeSet<String> = super::catalogue::ENGLISH
-        .lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                return None;
-            }
-            trimmed
-                .split_once('=')
-                .map(|(identifier, _)| identifier.trim().to_owned())
-        })
-        .collect();
-    let rendered = identifiers.into_iter().collect::<Vec<_>>().join("\n");
+    let rendered = super::tests::required_identifiers()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join("\n");
     insta::assert_snapshot!(rendered);
 }
 
@@ -128,27 +133,4 @@ fn clap_error_messages_are_stable() {
         .expect("writing to a String cannot fail");
     }
     insta::assert_snapshot!(rendered);
-}
-
-/// The mapped clap error identifiers are exactly the catalogue's set.
-#[test]
-fn clap_error_catalogue_covers_every_mapped_identifier() {
-    let defined: BTreeSet<String> = super::catalogue::ENGLISH
-        .lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            let identifier = trimmed.split_once('=')?.0.trim();
-            identifier
-                .starts_with("clap-error-")
-                .then(|| identifier.to_owned())
-        })
-        .collect();
-    let expected: BTreeSet<String> = CLAP_ERROR_IDENTIFIERS
-        .iter()
-        .map(|identifier| (*identifier).to_owned())
-        .collect();
-    assert_eq!(
-        defined, expected,
-        "the catalogue must define exactly the mapped clap error identifiers"
-    );
 }

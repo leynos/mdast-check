@@ -1,17 +1,20 @@
-//! Run-boundary tests: outcomes, stream routing, and early stopping.
+//! Run-boundary tests: outcomes, stream routing, early stopping, and localized
+//! invocation-message rendering.
 //!
 //! These tests drive [`super::run`] in-process with a recording pipeline, an
 //! injected `MapEnv`, and in-memory streams, so they never touch the process
 //! environment, the working directory, or the terminal.
 
-use ortho_config::MapEnv;
+use ortho_config::{MapEnv, langid};
 use rstest::rstest;
 use std::cell::Cell;
 
-use super::{RunContext, Streams, run};
+use super::tests_localized::{ENGLISH_LEAK_TOKENS, pseudo_catalogues};
+use super::{RunContext, Streams, diagnostic, run};
 use crate::app::pipeline::{PipelineFailure, ValidationPipeline, Verdict};
 use crate::app::settings::ValidationInput;
-use crate::cli::l10n::Catalogues;
+use crate::cli::error::InvocationError;
+use crate::cli::l10n::{Catalogues, MessageId, build_localizer};
 use crate::outcome::RunOutcome;
 
 /// A pipeline that records how often it was called and returns a fixed result.
@@ -225,4 +228,166 @@ fn missing_subcommand_exits_2() {
     assert!(stdout.is_empty(), "a bare run writes nothing to stdout");
     assert!(!stderr.is_empty(), "a bare run explains itself on stderr");
     assert_eq!(pipeline.calls(), 0, "the pipeline must not run");
+}
+
+/// Every crate-owned invocation-error message renders in the pseudo-locale.
+const INVOCATION_ERROR_MESSAGES: [MessageId; 25] = [
+    MessageId::ValueEmpty,
+    MessageId::ValueSchemaDashReserved,
+    MessageId::ValueInvalidFormat,
+    MessageId::ValueInvalidSchemaFormat,
+    MessageId::ValueInvalidBoolean,
+    MessageId::ValueNotPositive,
+    MessageId::MissingDocument,
+    MessageId::MissingSchema,
+    MessageId::ConfigFileMissing,
+    MessageId::ConfigFileNotRegular,
+    MessageId::ConfigFileMalformed,
+    MessageId::ConfigFileUnsupportedFormat,
+    MessageId::ConfigFileUnreadable,
+    MessageId::ConfigExpectedString,
+    MessageId::ConfigExpectedBoolean,
+    MessageId::ConfigExpectedInteger,
+    MessageId::ConfigExpectedTable,
+    MessageId::ConfigPathUnresolved,
+    MessageId::ConfigWorkingDirectoryNonUtf8,
+    MessageId::ConfigMergeFailed,
+    MessageId::ConfigFileUnknownKey,
+    MessageId::ConfigExtendsCycle,
+    MessageId::ConfigExtendsNonEmpty,
+    MessageId::EnvUnknownVariable,
+    MessageId::EnvNonUtf8,
+];
+
+/// Builds a representative invocation error for each catalogue message.
+fn synthetic_invocation_error(message: MessageId) -> InvocationError {
+    match message {
+        MessageId::ValueEmpty
+        | MessageId::ValueSchemaDashReserved
+        | MessageId::ValueInvalidFormat
+        | MessageId::ValueInvalidSchemaFormat
+        | MessageId::ValueInvalidBoolean
+        | MessageId::ValueNotPositive => InvocationError::Value {
+            key: "--schema".to_owned(),
+            value: "x".to_owned(),
+            message,
+        },
+        MessageId::MissingDocument => InvocationError::MissingDocument,
+        MessageId::MissingSchema => InvocationError::MissingSchema,
+        MessageId::ConfigFileUnknownKey => InvocationError::ConfigUnknownKey {
+            path: "c.toml".to_owned(),
+            key: "unknown".to_owned(),
+        },
+        MessageId::ConfigMergeFailed => InvocationError::ConfigMergeFailed,
+        MessageId::EnvUnknownVariable => InvocationError::EnvUnknownVariable {
+            variable: "VAR".to_owned(),
+        },
+        MessageId::EnvNonUtf8 => InvocationError::EnvNonUtf8 {
+            variable: "MDAST_CHECK_CMDS_VALIDATE_SCHEMA".to_owned(),
+        },
+        MessageId::ConfigExpectedString
+        | MessageId::ConfigExpectedBoolean
+        | MessageId::ConfigExpectedInteger
+        | MessageId::ConfigExpectedTable => InvocationError::ConfigValue {
+            path: "c.toml".to_owned(),
+            key: "schema".to_owned(),
+            message,
+        },
+        MessageId::ConfigFileMissing
+        | MessageId::ConfigFileNotRegular
+        | MessageId::ConfigFileMalformed
+        | MessageId::ConfigFileUnsupportedFormat
+        | MessageId::ConfigFileUnreadable
+        | MessageId::ConfigPathUnresolved
+        | MessageId::ConfigWorkingDirectoryNonUtf8
+        | MessageId::ConfigExtendsCycle
+        | MessageId::ConfigExtendsNonEmpty => InvocationError::Config {
+            path: "c.toml".to_owned(),
+            message,
+            chain: (message == MessageId::ConfigExtendsCycle)
+                .then(|| "a.toml -> b.toml -> a.toml".to_owned()),
+        },
+        other => panic!("{other:?} is not an invocation-error message"),
+    }
+}
+
+/// Every invocation-error message renders localized lines in the pseudo-locale.
+#[test]
+fn pseudo_locale_every_invocation_error_message_is_localized() {
+    let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&langid!("qaa"), &catalogues);
+    for message in INVOCATION_ERROR_MESSAGES {
+        let error = synthetic_invocation_error(message);
+        let text = diagnostic(&error, localizer.as_ref());
+        let label = format!("{message:?}");
+        RenderedOutput {
+            text: &text,
+            label: &label,
+        }
+        .assert_localized();
+    }
+}
+
+/// Output text paired with a label for assertion messages.
+pub(super) struct RenderedOutput<'a> {
+    /// The rendered output to inspect.
+    pub(super) text: &'a str,
+    /// A label naming the output in assertion failures.
+    pub(super) label: &'a str,
+}
+
+impl RenderedOutput<'_> {
+    /// Returns the non-empty lines that are neither marked nor permitted literals.
+    pub(super) fn unlocalized_lines(&self) -> Vec<&str> {
+        let version = env!("CARGO_PKG_VERSION");
+        let root_version = format!("mdast-check {version}");
+        let validate_version = format!("mdast-check-validate {version}");
+        self.text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .filter(|line| {
+                let trimmed = line.trim();
+                !line.contains('⟦')
+                    && trimmed != root_version.as_str()
+                    && trimmed != validate_version.as_str()
+                    && !line.chars().all(|character| {
+                        character.is_whitespace() || "-<>[]=,`'.:".contains(character)
+                    })
+            })
+            .collect()
+    }
+
+    /// Checks that every non-empty output line is localized or literal.
+    pub(super) fn assert_lines_localized(&self) {
+        let offending = self.unlocalized_lines();
+        assert!(
+            offending.is_empty(),
+            "{} must be localized line by line; left English: {offending:?}",
+            self.label
+        );
+    }
+
+    /// Checks that localized output contains no raw parser English.
+    pub(super) fn assert_no_english_leak(&self) {
+        for token in ENGLISH_LEAK_TOKENS {
+            assert!(
+                !self.text.contains(token),
+                "{} must not leak English {token:?}, got {:?}",
+                self.label,
+                self.text
+            );
+        }
+    }
+
+    /// Checks the marker, line localization, and English leak tokens together.
+    pub(super) fn assert_localized(&self) {
+        assert!(
+            self.text.contains('⟦'),
+            "{} must render catalogue text, got {:?}",
+            self.label,
+            self.text
+        );
+        self.assert_lines_localized();
+        self.assert_no_english_leak();
+    }
 }

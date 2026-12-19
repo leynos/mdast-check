@@ -1,4 +1,4 @@
-//! Stream write-failure tests for the run boundary.
+//! Stream output and write-failure tests for the run boundary.
 //!
 //! Decision D9 fixes how write failures affect the outcome: a failed write to
 //! standard output while printing help or version is an internal failure, and
@@ -11,7 +11,10 @@ use std::io::{self, Write};
 use ortho_config::MapEnv;
 use rstest::rstest;
 
+use super::tests::{RecordingPipeline, RenderedOutput, run_args};
+use super::tests_localized::pseudo_catalogues;
 use super::{RunContext, Streams, run};
+use crate::app::pipeline::Verdict;
 use crate::cli::l10n::Catalogues;
 use crate::outcome::RunOutcome;
 use crate::pipeline::PendingPipeline;
@@ -146,4 +149,123 @@ fn failed_stderr_write_keeps_placeholder_status() {
         stdout.is_empty(),
         "the placeholder writes nothing to stdout"
     );
+}
+
+/// Help and version never leak unlocalized heading or argument text.
+#[test]
+fn pseudo_locale_help_and_version_are_localized() {
+    let catalogues = pseudo_catalogues();
+    let env = MapEnv::new().with_var("LANG", "qaa");
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let help_cases: [(&[&str], &str); 2] = [
+        (&["mdast-check", "--help"], "root help"),
+        (&["mdast-check", "validate", "--help"], "validate help"),
+    ];
+    for (argv, label) in help_cases {
+        let (outcome, stdout, stderr) = run_args(argv, &pipeline, &env, &catalogues);
+        assert_eq!(outcome, RunOutcome::Success, "{label} must exit 0");
+        assert!(stderr.is_empty(), "{label} must write nothing to stderr");
+        RenderedOutput {
+            text: &stdout,
+            label,
+        }
+        .assert_localized();
+    }
+    let version = format!("mdast-check {}\n", env!("CARGO_PKG_VERSION"));
+    let (outcome, stdout, stderr) =
+        run_args(&["mdast-check", "--version"], &pipeline, &env, &catalogues);
+    assert_eq!(outcome, RunOutcome::Success, "version must exit 0");
+    assert!(stderr.is_empty(), "version must write nothing to stderr");
+    assert_eq!(stdout, version, "version output is the package literal");
+    let version_output = RenderedOutput {
+        text: &stdout,
+        label: "version",
+    };
+    version_output.assert_lines_localized();
+    version_output.assert_no_english_leak();
+    assert_eq!(
+        pipeline.calls(),
+        0,
+        "display requests must not call the pipeline"
+    );
+}
+
+/// The scan sees English help lines when they are not localised.
+#[test]
+fn english_help_exposes_unlocalized_lines_to_the_scanner() {
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let (outcome, stdout, stderr) = run_args(
+        &["mdast-check", "--help"],
+        &pipeline,
+        &MapEnv::new(),
+        &Catalogues::shipped(),
+    );
+    assert_eq!(outcome, RunOutcome::Success, "help exits 0");
+    assert!(stderr.is_empty(), "help writes nothing to stderr");
+    let help = RenderedOutput {
+        text: &stdout,
+        label: "English help",
+    };
+    let offending = help.unlocalized_lines();
+    assert!(
+        offending.iter().any(|line| line.contains("Usage:")),
+        "the scan must see the English usage heading, got {offending:?}"
+    );
+    assert!(
+        offending.iter().any(|line| line.contains("Options:")),
+        "the scan must see the English options heading, got {offending:?}"
+    );
+}
+
+/// A non-UTF-8 argument is rendered from the catalogue.
+#[cfg(unix)]
+#[test]
+fn pseudo_locale_non_utf8_argument_is_localized() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let catalogues = pseudo_catalogues();
+    let env = MapEnv::new().with_var("LANG", "qaa");
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let argv = [
+        OsString::from("mdast-check"),
+        OsString::from("validate"),
+        OsString::from_vec(vec![
+            b'-', b'-', b'd', b'o', b'c', b'u', b'm', b'e', b'n', b't', 0xff,
+        ]),
+    ];
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let outcome = {
+        let mut context = RunContext {
+            env: &env,
+            streams: Streams {
+                stdout: &mut stdout,
+                stderr: &mut stderr,
+            },
+            pipeline: &pipeline,
+            catalogues: &catalogues,
+        };
+        run(argv.iter().cloned(), &mut context)
+    };
+    assert_eq!(
+        outcome,
+        RunOutcome::InvalidInvocation,
+        "a non-UTF-8 argument must exit 2"
+    );
+    assert_eq!(
+        pipeline.calls(),
+        0,
+        "a non-UTF-8 argument must not call the pipeline"
+    );
+    assert!(
+        stdout.is_empty(),
+        "a non-UTF-8 argument must not use stdout"
+    );
+    let stderr_text = String::from_utf8_lossy(&stderr);
+    RenderedOutput {
+        text: &stderr_text,
+        label: "non-UTF-8 argument",
+    }
+    .assert_localized();
 }

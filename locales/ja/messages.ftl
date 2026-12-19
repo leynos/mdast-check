@@ -81,5 +81,4 @@ clap-error-invalid-utf8 = 引数が UTF-8 として正しくありません。
 clap-error-no-equals = { $argument } はフラグと値を `=` で区切って指定してください。
 clap-error-too-many-values = { $argument } に値が多すぎます。
 clap-error-too-few-values = { $argument } の値が足りません。
-clap-error-unexpected-argument = 予期しない引数です: { $argument }
-clap-error-invalid-utf8-argument = 引数が UTF-8 として正しくありません。
+clap-error-wrong-number-of-values = { $argument } に渡された値の個数が正しくありません。
