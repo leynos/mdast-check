@@ -353,15 +353,21 @@ fn write_diagnostic(
 /// Renders an invocation error as either `clap`'s localized text or a
 /// catalogue message, inside the catalogue's diagnostic prefix.
 fn diagnostic(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
-    let message = error.usage_error().map_or_else(
+    let message = diagnostic_message(error, localizer);
+    format!("{}\n", diagnostic_line(localizer, &message))
+}
+
+/// Renders the inner message of an invocation error without its diagnostic
+/// prefix, so the localized text can be checked separately from the wrapper.
+fn diagnostic_message(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
+    error.usage_error().map_or_else(
         || {
             error.message().map_or_else(String::new, |message| {
                 render_with_arguments(localizer, message, &error.arguments())
             })
         },
         |usage| render_error_tail(usage, localizer),
-    );
-    format!("{}\n", diagnostic_line(localizer, &message))
+    )
 }
 
 /// Wraps one localized message in the catalogue's diagnostic prefix.

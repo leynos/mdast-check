@@ -5,8 +5,6 @@
 //! deliberate change to wording or to an upstream identifier appears as a
 //! reviewable snapshot diff rather than passing silently.
 
-use std::fmt::Write as _;
-
 use ortho_config::langid;
 use rstest::rstest;
 
@@ -73,6 +71,63 @@ fn required_identifier_set_is_stable() {
     insta::assert_snapshot!(rendered);
 }
 
+/// The `clap` error kinds that map to catalogue error identifiers.
+const MAPPED_ERROR_KINDS: [clap::error::ErrorKind; 13] = [
+    clap::error::ErrorKind::ArgumentConflict,
+    clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+    clap::error::ErrorKind::InvalidSubcommand,
+    clap::error::ErrorKind::InvalidUtf8,
+    clap::error::ErrorKind::InvalidValue,
+    clap::error::ErrorKind::MissingRequiredArgument,
+    clap::error::ErrorKind::MissingSubcommand,
+    clap::error::ErrorKind::NoEquals,
+    clap::error::ErrorKind::TooFewValues,
+    clap::error::ErrorKind::TooManyValues,
+    clap::error::ErrorKind::UnknownArgument,
+    clap::error::ErrorKind::ValueValidation,
+    clap::error::ErrorKind::WrongNumberOfValues,
+];
+
+/// Builds a synthetic error with every placeable its catalogue entry needs.
+fn mapped_clap_error(kind: clap::error::ErrorKind) -> clap::Error {
+    use clap::error::{ContextKind, ContextValue};
+
+    let mut error = clap::Error::raw(kind, "synthetic error");
+    error.insert(
+        ContextKind::InvalidArg,
+        ContextValue::String("--document <PATH>".to_owned()),
+    );
+    error.insert(
+        ContextKind::InvalidValue,
+        ContextValue::String("value".to_owned()),
+    );
+    if kind == clap::error::ErrorKind::InvalidSubcommand {
+        error.insert(
+            ContextKind::InvalidSubcommand,
+            ContextValue::String("lint".to_owned()),
+        );
+    }
+    error
+}
+
+/// Renders one localized `clap` error and its try-help line for snapshotting.
+fn render_clap_error(
+    label: &str,
+    clap_error: &clap::Error,
+    localizer: &dyn ortho_config::Localizer,
+) -> String {
+    let message = crate::cli::run::usage_error_message(clap_error, localizer);
+    let line = render_with(
+        localizer,
+        MessageId::Diagnostic,
+        &[("message", message.as_str())],
+    );
+    format!(
+        "{label}:\n{line}\n{}\n",
+        render(localizer, MessageId::TryHelp)
+    )
+}
+
 /// Every mapped `clap` error kind is localized before display.
 #[test]
 fn clap_error_messages_are_stable() {
@@ -119,18 +174,20 @@ fn clap_error_messages_are_stable() {
             localizer.as_ref(),
             Some(&command),
         );
-        let message = crate::cli::run::usage_error_message(&clap_error, localizer.as_ref());
-        let line = render_with(
+        rendered.push_str(&render_clap_error(label, &clap_error, localizer.as_ref()));
+    }
+    for kind in MAPPED_ERROR_KINDS {
+        let error = mapped_clap_error(kind);
+        let clap_error = ortho_config::localize_clap_error_with_command(
+            error,
             localizer.as_ref(),
-            MessageId::Diagnostic,
-            &[("message", message.as_str())],
+            Some(&command),
         );
-        write!(
-            rendered,
-            "{label}:\n{line}\n{}\n",
-            render(localizer.as_ref(), MessageId::TryHelp)
-        )
-        .expect("writing to a String cannot fail");
+        rendered.push_str(&render_clap_error(
+            &format!("mapped kind {kind:?}"),
+            &clap_error,
+            localizer.as_ref(),
+        ));
     }
     insta::assert_snapshot!(rendered);
 }

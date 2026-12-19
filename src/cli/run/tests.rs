@@ -9,8 +9,9 @@ use ortho_config::{MapEnv, langid};
 use rstest::rstest;
 use std::cell::Cell;
 
-use super::tests_localized::{ENGLISH_LEAK_TOKENS, pseudo_catalogues};
-use super::{RunContext, Streams, diagnostic, run};
+pub(super) use super::tests_io::{DiagnosticOutput, RenderedOutput};
+use super::tests_localized::pseudo_catalogues;
+use super::{RunContext, Streams, diagnostic, diagnostic_message, run};
 use crate::app::pipeline::{PipelineFailure, ValidationPipeline, Verdict};
 use crate::app::settings::ValidationInput;
 use crate::cli::error::InvocationError;
@@ -311,83 +312,49 @@ fn synthetic_invocation_error(message: MessageId) -> InvocationError {
     }
 }
 
-/// Every invocation-error message renders localized lines in the pseudo-locale.
+/// Every invocation-error message renders localized inner and wrapped text.
 #[test]
 fn pseudo_locale_every_invocation_error_message_is_localized() {
     let catalogues = pseudo_catalogues();
     let localizer = build_localizer(&langid!("qaa"), &catalogues);
     for message in INVOCATION_ERROR_MESSAGES {
         let error = synthetic_invocation_error(message);
-        let text = diagnostic(&error, localizer.as_ref());
+        let inner = diagnostic_message(&error, localizer.as_ref());
+        let full = diagnostic(&error, localizer.as_ref());
         let label = format!("{message:?}");
-        RenderedOutput {
-            text: &text,
+        DiagnosticOutput {
+            full: &full,
+            inner: &inner,
             label: &label,
         }
         .assert_localized();
     }
 }
 
-/// Output text paired with a label for assertion messages.
-pub(super) struct RenderedOutput<'a> {
-    /// The rendered output to inspect.
-    pub(super) text: &'a str,
-    /// A label naming the output in assertion failures.
-    pub(super) label: &'a str,
-}
-
-impl RenderedOutput<'_> {
-    /// Returns the non-empty lines that are neither marked nor permitted literals.
-    pub(super) fn unlocalized_lines(&self) -> Vec<&str> {
-        let version = env!("CARGO_PKG_VERSION");
-        let root_version = format!("mdast-check {version}");
-        let validate_version = format!("mdast-check-validate {version}");
-        self.text
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .filter(|line| {
-                let trimmed = line.trim();
-                !line.contains('⟦')
-                    && trimmed != root_version.as_str()
-                    && trimmed != validate_version.as_str()
-                    && !line.chars().all(|character| {
-                        character.is_whitespace() || "-<>[]=,`'.:".contains(character)
-                    })
-            })
-            .collect()
+/// A localized wrapper must not hide an untranslated inner diagnostic.
+#[test]
+#[should_panic(expected = "inner message")]
+fn localized_wrapper_does_not_hide_untranslated_inner_message() {
+    let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&langid!("qaa"), &catalogues);
+    let error = InvocationError::usage(clap::Error::raw(
+        clap::error::ErrorKind::InvalidValue,
+        "synthetic error",
+    ));
+    let inner = diagnostic_message(&error, localizer.as_ref());
+    let full = diagnostic(&error, localizer.as_ref());
+    let wrapper_only = RenderedOutput {
+        text: &full,
+        label: "localized wrapper",
+    };
+    assert!(
+        wrapper_only.unlocalized_lines().is_empty(),
+        "the localized wrapper alone leaves no unmarked lines"
+    );
+    DiagnosticOutput {
+        full: &full,
+        inner: &inner,
+        label: "untranslated inner message",
     }
-
-    /// Checks that every non-empty output line is localized or literal.
-    pub(super) fn assert_lines_localized(&self) {
-        let offending = self.unlocalized_lines();
-        assert!(
-            offending.is_empty(),
-            "{} must be localized line by line; left English: {offending:?}",
-            self.label
-        );
-    }
-
-    /// Checks that localized output contains no raw parser English.
-    pub(super) fn assert_no_english_leak(&self) {
-        for token in ENGLISH_LEAK_TOKENS {
-            assert!(
-                !self.text.contains(token),
-                "{} must not leak English {token:?}, got {:?}",
-                self.label,
-                self.text
-            );
-        }
-    }
-
-    /// Checks the marker, line localization, and English leak tokens together.
-    pub(super) fn assert_localized(&self) {
-        assert!(
-            self.text.contains('⟦'),
-            "{} must render catalogue text, got {:?}",
-            self.label,
-            self.text
-        );
-        self.assert_lines_localized();
-        self.assert_no_english_leak();
-    }
+    .assert_localized();
 }

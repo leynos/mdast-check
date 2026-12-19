@@ -745,7 +745,7 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,796 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 9,806 net lines against the 3,300 ceiling,
   while configuration (42 of 90), documentation (1,284 of 1,400), and the
   non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
   and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
@@ -1951,6 +1951,7 @@ raw-table-array-check-disabled: REJECTED (exit 101, test failed, no compile fail
 extends-attribution-disabled: REJECTED (exit 101, test failed, no compile failure)
 diagnostic-prefix-hardcoded-english: REJECTED (exit 101, test failed, no compile failure)
 empty-value-validation-english-fallback: REJECTED (exit 101, test failed, no compile failure)
+untranslated-inner-diagnostic-hidden-by-wrapper: REJECTED (exit 101, test failed, no compile failure)
 ```
 
 ### Second assessment repair gate evidence (2026-12-19)
@@ -1996,6 +1997,29 @@ cargo test --lib --all-features cli::config::tests_precedence_array::precedence_
 cs delta 2cd66d6 -> No issues found in checked changes.
 cs check -> 10.00 for every scored changed Rust file (8 files in this repair).
 negative controls -> all 16 seeded faults rejected (exit 101, test failed, no compile failure).
+```
+
+### Fourth assessment repair gate evidence (2026-12-19)
+
+Gates were rerun sequentially on the repair candidate following `b1f0d7f` with
+output captured under `/tmp` as
+`/tmp/<gate>-mdast-check-1-1-1-root-cli-command-and-validate-subcommand.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 176 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 59.43s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for every scored changed Rust file (5 files in this repair).
+negative controls -> all 17 seeded faults rejected (exit 101, test failed, no compile failure).
 ```
 
 ## Idempotence and recovery
@@ -2195,6 +2219,27 @@ repaired in the commit that follows `1c0840a`:
    the same scanner sees English help lines. An empty numeric value
    (`--max-errors=`) now renders through `MissingValue` instead of falling back
    to English, and ADR 0003 records that shape.
+
+### Fourth CodeRabbit ExecPlan assessment repair (2026-12-19)
+
+The assessment `mdast-check-1-1-1-2026-12-19-b1f0d7f` (base `2cd66d6`, head
+`b1f0d7f`, plan blob `6a4d85aa7ba51b8a9927b3eea4cb68c857dd5fab`) confirmed the
+third repairs and reported two remaining localization-verification gaps. Both
+are repaired in the commit that follows `b1f0d7f`:
+
+1. `diagnostic` now delegates its inner message to `diagnostic_message`, and
+   pseudo-locale tests check the full wrapped output and the inner message
+   independently. An untranslated inner message can no longer pass because the
+   localized diagnostic prefix contains a marker. The test
+   `localized_wrapper_does_not_hide_untranslated_inner_message` is a negative
+   control showing that a localized wrapper around `synthetic error` is
+   rejected, and the seeded-fault control
+   `untranslated-inner-diagnostic-hidden-by-wrapper` is rejected by
+   `pseudo_locale_every_mapped_clap_error_kind_is_localized`.
+2. `clap_error_messages_are_stable` now snapshots every mapped `clap` error
+   kind in `MAPPED_ERROR_KINDS` — all 13 kinds, including `InvalidUtf8` — in
+   addition to the existing real-invocation cases. The snapshot records one
+   localized diagnostic and try-help line per mapped kind.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
@@ -2478,3 +2523,9 @@ Reuse policy:
   `MissingValue`; the catalogues replace two unreachable `clap-error-*`
   identifiers with `clap-error-wrong-number-of-values`; and the revised
   tolerance counts and gate evidence are recorded.
+- 2026-12-19: Fourth assessment repair recorded: inner diagnostic messages are
+  checked separately from the localized wrapper and a negative control proves
+  untranslated text inside the wrapper is rejected;
+  `clap_error_messages_are_stable` snapshots every one of the 13 mapped `clap`
+  error kinds, including `InvalidUtf8`; and the new gate evidence, tolerance
+  counts, and 17th negative control are recorded.

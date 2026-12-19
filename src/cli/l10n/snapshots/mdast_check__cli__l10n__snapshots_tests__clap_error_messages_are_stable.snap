@@ -1,5 +1,6 @@
 ---
 source: src/cli/l10n/snapshots_tests.rs
+assertion_line: 192
 expression: rendered
 ---
 unknown argument:
@@ -25,4 +26,43 @@ error: --document <PATH> was given more than once; supply it once.
 For more information, try '--help'.
 comma-separated number:
 error: Invalid value for --max-errors <COUNT>: 1,2
+For more information, try '--help'.
+mapped kind ArgumentConflict:
+error: --document <PATH> was given more than once; supply it once.
+For more information, try '--help'.
+mapped kind DisplayHelpOnMissingArgumentOrSubcommand:
+error: Missing subcommand; expected one of: validate
+For more information, try '--help'.
+mapped kind InvalidSubcommand:
+error: Unrecognized subcommand: lint
+For more information, try '--help'.
+mapped kind InvalidUtf8:
+error: The arguments are not valid UTF-8.
+For more information, try '--help'.
+mapped kind InvalidValue:
+error: Invalid value for --document <PATH>: value
+For more information, try '--help'.
+mapped kind MissingRequiredArgument:
+error: Missing required argument: --document <PATH>
+For more information, try '--help'.
+mapped kind MissingSubcommand:
+error: Missing subcommand; expected one of: validate
+For more information, try '--help'.
+mapped kind NoEquals:
+error: --document <PATH> must be written with `=` between the flag and its value.
+For more information, try '--help'.
+mapped kind TooFewValues:
+error: --document <PATH> needs more values.
+For more information, try '--help'.
+mapped kind TooManyValues:
+error: --document <PATH> was given too many values.
+For more information, try '--help'.
+mapped kind UnknownArgument:
+error: Unknown argument: --document <PATH>
+For more information, try '--help'.
+mapped kind ValueValidation:
+error: Invalid value for --document <PATH>: value
+For more information, try '--help'.
+mapped kind WrongNumberOfValues:
+error: --document <PATH> was given the wrong number of values.
 For more information, try '--help'.

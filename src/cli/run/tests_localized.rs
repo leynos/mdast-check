@@ -7,8 +7,8 @@
 
 use ortho_config::{MapEnv, langid};
 
-use super::tests::{RecordingPipeline, RenderedOutput, run_args};
-use super::{diagnostic, localized_command};
+use super::tests::{DiagnosticOutput, RecordingPipeline, RenderedOutput, run_args};
+use super::{diagnostic, diagnostic_message, localized_command};
 use crate::app::pipeline::{InternalFailureKind, PipelineFailure, Verdict};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::{Catalogues, build_localizer};
@@ -359,10 +359,13 @@ fn pseudo_locale_every_mapped_clap_error_kind_is_localized() {
             localizer.as_ref(),
             Some(&command),
         );
-        let text = diagnostic(&InvocationError::usage(error), localizer.as_ref());
+        let invocation = InvocationError::usage(error);
+        let inner = diagnostic_message(&invocation, localizer.as_ref());
+        let text = diagnostic(&invocation, localizer.as_ref());
         let label = format!("clap error {kind:?}");
-        RenderedOutput {
-            text: &text,
+        DiagnosticOutput {
+            full: &text,
+            inner: &inner,
             label: &label,
         }
         .assert_localized();

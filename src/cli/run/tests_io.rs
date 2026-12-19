@@ -11,8 +11,8 @@ use std::io::{self, Write};
 use ortho_config::MapEnv;
 use rstest::rstest;
 
-use super::tests::{RecordingPipeline, RenderedOutput, run_args};
-use super::tests_localized::pseudo_catalogues;
+use super::tests::{RecordingPipeline, run_args};
+use super::tests_localized::{ENGLISH_LEAK_TOKENS, pseudo_catalogues};
 use super::{RunContext, Streams, run};
 use crate::app::pipeline::Verdict;
 use crate::cli::l10n::Catalogues;
@@ -268,4 +268,117 @@ fn pseudo_locale_non_utf8_argument_is_localized() {
         label: "non-UTF-8 argument",
     }
     .assert_localized();
+}
+
+/// Output text paired with a label for assertion messages.
+pub(super) struct RenderedOutput<'a> {
+    /// The rendered output to inspect.
+    pub(super) text: &'a str,
+    /// A label naming the output in assertion failures.
+    pub(super) label: &'a str,
+}
+
+impl<'a> RenderedOutput<'a> {
+    /// Returns the non-empty lines that are neither marked nor permitted literals.
+    pub(super) fn unlocalized_lines(&self) -> Vec<&'a str> {
+        let version = env!("CARGO_PKG_VERSION");
+        let root_version = format!("mdast-check {version}");
+        let validate_version = format!("mdast-check-validate {version}");
+        self.text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .filter(|line| {
+                let trimmed = line.trim();
+                !line.contains('⟦')
+                    && trimmed != root_version.as_str()
+                    && trimmed != validate_version.as_str()
+                    && !line.chars().all(|character| {
+                        character.is_whitespace() || "-<>[]=,`'.:".contains(character)
+                    })
+            })
+            .collect()
+    }
+
+    /// Checks that every non-empty output line is localized or literal.
+    pub(super) fn assert_lines_localized(&self) {
+        let offending = self.unlocalized_lines();
+        assert!(
+            offending.is_empty(),
+            "{} must be localized line by line; left English: {offending:?}",
+            self.label
+        );
+    }
+
+    /// Checks that localized output contains no raw parser English.
+    pub(super) fn assert_no_english_leak(&self) {
+        for token in ENGLISH_LEAK_TOKENS {
+            assert!(
+                !self.text.contains(token),
+                "{} must not leak English {token:?}, got {:?}",
+                self.label,
+                self.text
+            );
+        }
+    }
+
+    /// Checks the marker, line localization, and English leak tokens together.
+    pub(super) fn assert_localized(&self) {
+        assert!(
+            self.text.contains('⟦'),
+            "{} must render catalogue text, got {:?}",
+            self.label,
+            self.text
+        );
+        self.assert_lines_localized();
+        self.assert_no_english_leak();
+    }
+}
+
+/// Full diagnostic output with its inner message checked separately from the
+/// localized wrapper that surrounds it.
+pub(super) struct DiagnosticOutput<'a> {
+    /// The complete output, including the localized diagnostic prefix.
+    pub(super) full: &'a str,
+    /// The inner message before the diagnostic prefix is applied.
+    pub(super) inner: &'a str,
+    /// A label naming the output in assertion failures.
+    pub(super) label: &'a str,
+}
+
+impl DiagnosticOutput<'_> {
+    /// Returns the inner message lines that are neither marked nor permitted
+    /// literals.
+    fn inner_unlocalized_lines(&self) -> Vec<&str> {
+        RenderedOutput {
+            text: self.inner,
+            label: self.label,
+        }
+        .unlocalized_lines()
+    }
+
+    /// Checks the full output and its inner message independently.
+    pub(super) fn assert_localized(&self) {
+        RenderedOutput {
+            text: self.full,
+            label: self.label,
+        }
+        .assert_localized();
+        assert!(
+            self.inner.contains('⟦'),
+            "{} inner message must render catalogue text, got {:?}",
+            self.label,
+            self.inner
+        );
+        let offending = self.inner_unlocalized_lines();
+        assert!(
+            offending.is_empty(),
+            "{} inner message must be localized; left English: {offending:?}",
+            self.label
+        );
+        RenderedOutput {
+            text: self.inner,
+            label: self.label,
+        }
+        .assert_no_english_leak();
+    }
 }
