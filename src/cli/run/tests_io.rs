@@ -15,7 +15,7 @@ use super::tests::{RecordingPipeline, run_args};
 use super::tests_localized::{ENGLISH_LEAK_TOKENS, pseudo_catalogues};
 use super::{RunContext, Streams, run};
 use crate::app::pipeline::Verdict;
-use crate::cli::l10n::Catalogues;
+use crate::cli::l10n::{Catalogues, MessageId, build_localizer, render_with};
 use crate::outcome::RunOutcome;
 use crate::pipeline::PendingPipeline;
 
@@ -225,6 +225,7 @@ fn pseudo_locale_non_utf8_argument_is_localized() {
     use std::os::unix::ffi::OsStringExt;
 
     let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&ortho_config::langid!("qaa"), &catalogues);
     let env = MapEnv::new().with_var("LANG", "qaa");
     let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
     let argv = [
@@ -263,11 +264,9 @@ fn pseudo_locale_non_utf8_argument_is_localized() {
         "a non-UTF-8 argument must not use stdout"
     );
     let stderr_text = String::from_utf8_lossy(&stderr);
-    RenderedOutput {
-        text: &stderr_text,
-        label: "non-UTF-8 argument",
-    }
-    .assert_localized();
+    DiagnosticOutput::wrapped(&stderr_text, localizer.as_ref(), "non-UTF-8 argument")
+        .expect("the run boundary writes one localized diagnostic")
+        .assert_localized();
 }
 
 /// Output text paired with a label for assertion messages.
@@ -334,8 +333,7 @@ impl<'a> RenderedOutput<'a> {
     }
 }
 
-/// Full diagnostic output with its inner message checked separately from the
-/// localized wrapper that surrounds it.
+/// Full diagnostic output with its inner message checked separately.
 pub(super) struct DiagnosticOutput<'a> {
     /// The complete output, including the localized diagnostic prefix.
     pub(super) full: &'a str,
@@ -345,7 +343,23 @@ pub(super) struct DiagnosticOutput<'a> {
     pub(super) label: &'a str,
 }
 
-impl DiagnosticOutput<'_> {
+impl<'a> DiagnosticOutput<'a> {
+    /// Splits a localized diagnostic wrapper from its inner message.
+    pub(super) fn wrapped(
+        full: &'a str,
+        localizer: &dyn ortho_config::Localizer,
+        label: &'a str,
+    ) -> Option<Self> {
+        const SENTINEL: &str = "__MDAST_CHECK_INNER__";
+        let rendered = render_with(localizer, MessageId::Diagnostic, &[("message", SENTINEL)]);
+        let (prefix, suffix) = rendered.split_once(SENTINEL)?;
+        let inner = full
+            .strip_suffix('\n')?
+            .strip_prefix(prefix)?
+            .strip_suffix(suffix)?;
+        Some(Self { full, inner, label })
+    }
+
     /// Returns the inner message lines that are neither marked nor permitted
     /// literals.
     fn inner_unlocalized_lines(&self) -> Vec<&str> {

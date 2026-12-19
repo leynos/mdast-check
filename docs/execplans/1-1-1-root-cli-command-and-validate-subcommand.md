@@ -745,7 +745,7 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,814 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 9,824 net lines against the 3,300 ceiling,
   while configuration (42 of 90), documentation (1,293 of 1,400), and the
   non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
   and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
@@ -1952,6 +1952,7 @@ extends-attribution-disabled: REJECTED (exit 101, test failed, no compile failur
 diagnostic-prefix-hardcoded-english: REJECTED (exit 101, test failed, no compile failure)
 empty-value-validation-english-fallback: REJECTED (exit 101, test failed, no compile failure)
 untranslated-inner-diagnostic-hidden-by-wrapper: REJECTED (exit 101, test failed, no compile failure)
+untranslated-inner-real-invocation-hidden-by-wrapper: REJECTED (exit 101, test failed, no compile failure)
 ```
 
 ### Second assessment repair gate evidence (2026-12-19)
@@ -2020,6 +2021,29 @@ cargo test --lib --all-features cli::config::tests_precedence_array::precedence_
 cs delta 2cd66d6 -> No issues found in checked changes.
 cs check -> 10.00 for every scored changed Rust file (5 files in this repair).
 negative controls -> all 17 seeded faults rejected (exit 101, test failed, no compile failure).
+```
+
+### Fifth assessment repair gate evidence (2026-12-19)
+
+Gates were rerun sequentially on the repair candidate following `e4f5773` with
+output captured under `/tmp` as
+`/tmp/<gate>-mdast-check-1-1-1-root-cli-command-and-validate-subcommand.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 176 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 70.31s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for every scored changed Rust file (4 files in this repair).
+negative controls -> all 18 seeded faults rejected (exit 101, test failed, no compile failure).
 ```
 
 ## Idempotence and recovery
@@ -2247,6 +2271,21 @@ module, developer, and design wording to distinguish filesystem I/O from the
 approved `camino::Utf8PathBuf` path value type, `ReportOptions` reporting
 inputs, and the `PipelineFailure::outcome` mapping; no interface or behaviour
 changed.
+
+### Fifth CodeRabbit ExecPlan assessment repair (2026-12-19)
+
+The assessment `mdast-check-1-1-1-2026-12-19-e4f5773` (base `2cd66d6`, head
+`e4f5773`, plan blob `a2f3b998b9e4f8974e5bbf38de50df1bc807e684`) confirmed the
+inner-message checks, all-kind snapshot, and boundary clarification, and
+reported one remaining run-boundary gap: real invocation cases still used only
+the wrapper line scan, while the separate inner checks used synthetic errors.
+The repair extracts the inner message from the actual localized wrapper with a
+sentinel-rendered prefix and suffix, then checks the real run-boundary
+diagnostics for invocation errors, environment errors, configuration errors,
+non-UTF-8 argument and environment failures, and the placeholder through
+`DiagnosticOutput::wrapped`. The seeded-fault control
+`untranslated-inner-real-invocation-hidden-by-wrapper` is rejected by
+`pseudo_locale_errors_are_localized`.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
@@ -2540,3 +2579,8 @@ Reuse policy:
   approved interfaces and clarified the module, developer, and design boundary
   wording without changing behaviour; tolerance counts were refreshed to 9,814
   code lines and 1,293 documentation lines.
+- 2026-12-19: Fifth assessment repair recorded: real run-boundary diagnostics
+  extract and check their inner message separately from the localized wrapper
+  across invocation, environment, configuration, non-UTF-8, and placeholder
+  paths; the 18th seeded-fault control is rejected; and the revised tolerance
+  count (9,824 code lines) and gate evidence are recorded.

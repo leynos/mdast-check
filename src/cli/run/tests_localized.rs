@@ -7,7 +7,7 @@
 
 use ortho_config::{MapEnv, langid};
 
-use super::tests::{DiagnosticOutput, RecordingPipeline, RenderedOutput, run_args};
+use super::tests::{DiagnosticOutput, RecordingPipeline, run_args};
 use super::{diagnostic, diagnostic_message, localized_command};
 use crate::app::pipeline::{InternalFailureKind, PipelineFailure, Verdict};
 use crate::cli::error::InvocationError;
@@ -275,11 +275,10 @@ fn assert_localized_case(case: &LocalizedCase, context: &LocalizedContext<'_>) {
         "{} must write nothing to stdout",
         case.label
     );
-    RenderedOutput {
-        text: &stderr,
-        label: case.label,
-    }
-    .assert_localized();
+    let localizer = build_localizer(&langid!("qaa"), context.catalogues);
+    DiagnosticOutput::wrapped(&stderr, localizer.as_ref(), case.label)
+        .expect("the run boundary writes one localized diagnostic")
+        .assert_localized();
 }
 
 /// Under the pseudo-locale every invocation error and the placeholder are

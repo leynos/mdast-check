@@ -9,10 +9,10 @@ use camino::Utf8Path;
 use ortho_config::MapEnv;
 use rstest::rstest;
 
-use super::tests::{RecordingPipeline, RenderedOutput, run_args};
+use super::tests::{DiagnosticOutput, RecordingPipeline, RenderedOutput, run_args};
 use super::tests_localized::pseudo_catalogues;
 use crate::app::pipeline::Verdict;
-use crate::cli::l10n::Catalogues;
+use crate::cli::l10n::{Catalogues, build_localizer};
 use crate::outcome::RunOutcome;
 
 /// One configuration-error case under a selected locale.
@@ -159,11 +159,10 @@ fn config_errors_are_localized(#[case] case: ConfigErrorCase) {
         case.filename
     );
     if case.has_pseudo_marker {
-        RenderedOutput {
-            text: &stderr,
-            label: case.filename,
-        }
-        .assert_localized();
+        let localizer = build_localizer(&ortho_config::langid!("qaa"), &catalogues);
+        DiagnosticOutput::wrapped(&stderr, localizer.as_ref(), case.filename)
+            .expect("the run boundary writes one localized diagnostic")
+            .assert_localized();
     } else {
         assert!(
             stderr.starts_with("エラー: "),

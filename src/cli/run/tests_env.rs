@@ -16,11 +16,11 @@ use camino::Utf8PathBuf;
 use cap_std::fs_utf8::Dir;
 use ortho_config::{EnvSource, MapEnv, ScanEnvSource};
 
-use super::tests::{RecordingPipeline, RenderedOutput, run_args};
+use super::tests::{DiagnosticOutput, RecordingPipeline, run_args};
 use super::tests_localized::pseudo_catalogues;
 use super::{RunContext, Streams, run};
 use crate::app::pipeline::Verdict;
-use crate::cli::l10n::Catalogues;
+use crate::cli::l10n::{Catalogues, build_localizer};
 use crate::outcome::RunOutcome;
 use crate::pipeline::PendingPipeline;
 
@@ -272,6 +272,7 @@ fn japanese_non_utf8_working_directory_names_config() {
 #[test]
 fn pseudo_locale_environment_errors_are_localized() {
     let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&ortho_config::langid!("qaa"), &catalogues);
     let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
     let cases = [
         (
@@ -307,11 +308,9 @@ fn pseudo_locale_environment_errors_are_localized() {
             "{label} must exit 2"
         );
         assert!(stdout.is_empty(), "{label} must write nothing to stdout");
-        RenderedOutput {
-            text: &stderr,
-            label,
-        }
-        .assert_localized();
+        DiagnosticOutput::wrapped(&stderr, localizer.as_ref(), label)
+            .expect("the run boundary writes one localized diagnostic")
+            .assert_localized();
     }
     assert_eq!(
         pipeline.calls(),
@@ -327,6 +326,7 @@ fn pseudo_locale_non_utf8_environment_is_localized() {
     use std::os::unix::ffi::OsStringExt;
 
     let catalogues = pseudo_catalogues();
+    let localizer = build_localizer(&ortho_config::langid!("qaa"), &catalogues);
     let mut env = MapEnv::new().with_var("LANG", "qaa");
     env.insert(
         "MDAST_CHECK_CMDS_VALIDATE_SCHEMA",
@@ -360,9 +360,7 @@ fn pseudo_locale_non_utf8_environment_is_localized() {
         stdout.is_empty(),
         "a non-UTF-8 environment value must write nothing to stdout"
     );
-    RenderedOutput {
-        text: &stderr,
-        label: "non-UTF-8 environment value",
-    }
-    .assert_localized();
+    DiagnosticOutput::wrapped(&stderr, localizer.as_ref(), "non-UTF-8 environment value")
+        .expect("the run boundary writes one localized diagnostic")
+        .assert_localized();
 }
