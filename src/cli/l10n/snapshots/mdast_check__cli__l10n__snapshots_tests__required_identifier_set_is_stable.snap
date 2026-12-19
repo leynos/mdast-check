@@ -24,6 +24,7 @@ mdast-check-msg-config-expected-integer
 mdast-check-msg-config-expected-string
 mdast-check-msg-config-expected-table
 mdast-check-msg-config-extends-cycle
+mdast-check-msg-config-extends-non-empty
 mdast-check-msg-config-file-missing
 mdast-check-msg-config-malformed
 mdast-check-msg-config-merge-failed
@@ -33,6 +34,7 @@ mdast-check-msg-config-unknown-key
 mdast-check-msg-config-unreadable
 mdast-check-msg-config-unsupported-format
 mdast-check-msg-config-working-directory-non-utf8
+mdast-check-msg-diagnostic
 mdast-check-msg-env-non-utf8
 mdast-check-msg-env-unknown-variable
 mdast-check-msg-missing-document

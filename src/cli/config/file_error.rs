@@ -9,7 +9,7 @@
 
 use camino::Utf8Path;
 use ortho_config::OrthoError;
-use ortho_config::serde_json::Value;
+use ortho_config::serde_json::{Map, Value};
 
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -22,17 +22,59 @@ pub(super) fn load_error(requested_path: &str, error: &OrthoError) -> Invocation
             message: MessageId::ConfigExtendsCycle,
             chain: Some(cycle.clone()),
         },
-        OrthoError::File { path, source } => InvocationError::Config {
-            path: path.to_string_lossy().into_owned(),
-            message: file_error_message(path, source.as_ref()),
-            chain: None,
-        },
+        OrthoError::File { path, source } => file_failure(path, source.as_ref()),
         _ => InvocationError::Config {
             path: requested_path.to_owned(),
             message: MessageId::ConfigFileMalformed,
             chain: None,
         },
     }
+}
+
+/// Maps one file loader failure, preserving attribution to a bad `extends`.
+fn file_failure(
+    path: &std::path::Path,
+    source: &(dyn std::error::Error + Send + Sync + 'static),
+) -> InvocationError {
+    let path_text = path.to_string_lossy().into_owned();
+    if let Some(error) = extends_failure(&path_text, source) {
+        return error;
+    }
+    InvocationError::Config {
+        path: path_text,
+        message: file_error_message(path, source),
+        chain: None,
+    }
+}
+
+/// Recognizes the loader's `extends` validation failures without echoing them.
+///
+/// The loader reports both cases as `InvalidData`; only the path and key are
+/// retained so the catalogue owns the user-facing wording.
+fn extends_failure(
+    path: &str,
+    source: &(dyn std::error::Error + Send + Sync + 'static),
+) -> Option<InvocationError> {
+    let io = source.downcast_ref::<std::io::Error>()?;
+    if io.kind() != std::io::ErrorKind::InvalidData {
+        return None;
+    }
+    let message = io.to_string();
+    if message.starts_with("'extends' key must be a non-empty string") {
+        return Some(InvocationError::Config {
+            path: path.to_owned(),
+            message: MessageId::ConfigExtendsNonEmpty,
+            chain: None,
+        });
+    }
+    if message.starts_with("'extends' key must be a string") {
+        return Some(InvocationError::ConfigValue {
+            path: path.to_owned(),
+            key: String::from("extends"),
+            message: MessageId::ConfigExpectedString,
+        });
+    }
+    None
 }
 
 /// Chooses the catalogue message for a file loader failure.
@@ -85,38 +127,74 @@ fn is_unsupported_format(path: &std::path::Path) -> bool {
         })
 }
 
-/// Maps a strict-file deserialization failure to a localized error.
+/// Validates the raw shape and value types of a configuration file.
 ///
-/// Classification reads the raw file value rather than `serde`'s message, so
-/// the offending key is recovered without parsing dependency text.
-pub(super) fn parse_error(path: &Utf8Path, value: &Value) -> InvocationError {
-    classify(path, value).unwrap_or_else(|| InvocationError::Config {
+/// This runs before `serde` because a derived struct with defaulted fields
+/// accepts a JSON sequence as if it were a table, so `cmds = []` or
+/// `validate = []` would otherwise deserialize as an empty table. Checking the
+/// raw value also recovers the offending key without parsing dependency text.
+pub(super) fn validate_file(path: &Utf8Path, value: &Value) -> Result<(), InvocationError> {
+    let root = root_table(value, path)?;
+    reject_unknown_keys(root, &["cmds"], path)?;
+    let Some(cmds) = root.get("cmds") else {
+        return Ok(());
+    };
+    let cmds_table = table_at(cmds, path, "cmds")?;
+    reject_unknown_keys(cmds_table, &["validate"], path)?;
+    let Some(validate) = cmds_table.get("validate") else {
+        return Ok(());
+    };
+    let validate_table = table_at(validate, path, "validate")?;
+    validate_values(validate_table, path)
+}
+
+/// Returns the root table, reporting a non-table document as malformed.
+fn root_table<'a>(
+    value: &'a Value,
+    path: &Utf8Path,
+) -> Result<&'a Map<String, Value>, InvocationError> {
+    value.as_object().ok_or_else(|| malformed(path))
+}
+
+/// Returns the table stored under `key`, or reports that it is not a table.
+fn table_at<'a>(
+    value: &'a Value,
+    path: &Utf8Path,
+    key: &str,
+) -> Result<&'a Map<String, Value>, InvocationError> {
+    value.as_object().ok_or_else(|| table_error(path, key))
+}
+
+/// Rejects any key in `table` that `allowed` does not name.
+fn reject_unknown_keys(
+    table: &Map<String, Value>,
+    allowed: &[&str],
+    path: &Utf8Path,
+) -> Result<(), InvocationError> {
+    if let Some(key) = table.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(unknown_key_error(path, key.as_str()));
+    }
+    Ok(())
+}
+
+/// Reports the first known key whose raw value has the wrong type.
+fn validate_values(table: &Map<String, Value>, path: &Utf8Path) -> Result<(), InvocationError> {
+    if let Some(error) = table
+        .iter()
+        .find_map(|(key, raw)| value_error(path, key, raw))
+    {
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Reports a file that is not a valid configuration document.
+pub(super) fn malformed(path: &Utf8Path) -> InvocationError {
+    InvocationError::Config {
         path: path.to_string(),
         message: MessageId::ConfigFileMalformed,
         chain: None,
-    })
-}
-
-/// Classifies a file value that failed strict deserialization.
-fn classify(path: &Utf8Path, value: &Value) -> Option<InvocationError> {
-    let root = value.as_object()?;
-    if let Some(key) = root.keys().find(|key| key.as_str() != "cmds") {
-        return Some(unknown_key_error(path, key.as_str()));
     }
-    let cmds = root.get("cmds")?;
-    let Some(cmds_table) = cmds.as_object() else {
-        return Some(table_error(path, "cmds"));
-    };
-    if let Some(key) = cmds_table.keys().find(|key| key.as_str() != "validate") {
-        return Some(unknown_key_error(path, key.as_str()));
-    }
-    let validate = cmds_table.get("validate")?;
-    let Some(validate_table) = validate.as_object() else {
-        return Some(table_error(path, "validate"));
-    };
-    validate_table
-        .iter()
-        .find_map(|(key, raw)| value_error(path, key, raw))
 }
 
 /// Reports an unknown key in the file named by `path`.

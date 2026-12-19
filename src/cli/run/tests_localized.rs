@@ -67,7 +67,7 @@ struct ConfigErrorCase {
 }
 
 /// English fragments that must never reach localized output.
-const ENGLISH_LEAK_TOKENS: [&str; 13] = [
+const ENGLISH_LEAK_TOKENS: [&str; 14] = [
     "No schema given",
     "must be",
     "For more information",
@@ -81,6 +81,7 @@ const ENGLISH_LEAK_TOKENS: [&str; 13] = [
     "TOML parse error",
     "json5 feature disabled",
     "line 1",
+    "error: ",
 ];
 
 /// The cases exercised under the pseudo-locale.
@@ -179,6 +180,11 @@ fn assert_localized_case(case: &LocalizedCase, context: &LocalizedContext<'_>) {
         "{} must render catalogue text, got {stderr:?}",
         case.label
     );
+    assert!(
+        stderr.starts_with('⟦'),
+        "{} must start with the localized diagnostic prefix, got {stderr:?}",
+        case.label
+    );
     assert_no_english_leak(&stderr, case.label);
 }
 
@@ -258,6 +264,20 @@ fn run_config_error(
     expected: "unknown",
     has_pseudo_marker: true,
 })]
+#[case::pseudo_cmds_array(ConfigErrorCase {
+    language: "qaa",
+    filename: "c.toml",
+    contents: "cmds = []\n",
+    expected: "cmds",
+    has_pseudo_marker: true,
+})]
+#[case::pseudo_validate_array(ConfigErrorCase {
+    language: "qaa",
+    filename: "c.toml",
+    contents: "[cmds]\nvalidate = []\n",
+    expected: "validate",
+    has_pseudo_marker: true,
+})]
 #[case::pseudo_unsupported(ConfigErrorCase {
     language: "qaa",
     filename: "c.json",
@@ -284,6 +304,13 @@ fn run_config_error(
     filename: "c.toml",
     contents: "[cmds.validate]\nunknown = true\n",
     expected: "不明な構成キー",
+    has_pseudo_marker: false,
+})]
+#[case::japanese_validate_array(ConfigErrorCase {
+    language: "ja",
+    filename: "c.toml",
+    contents: "[cmds]\nvalidate = []\n",
+    expected: "テーブル",
     has_pseudo_marker: false,
 })]
 #[case::japanese_unsupported(ConfigErrorCase {
@@ -315,6 +342,17 @@ fn config_errors_are_localized(#[case] case: ConfigErrorCase) {
         assert!(
             stderr.contains('⟦'),
             "{} error must render catalogue text, got {stderr:?}",
+            case.filename
+        );
+        assert!(
+            stderr.starts_with('⟦'),
+            "{} error must start with the localized diagnostic prefix, got {stderr:?}",
+            case.filename
+        );
+    } else {
+        assert!(
+            stderr.starts_with("エラー: "),
+            "{} error must start with the Japanese diagnostic prefix, got {stderr:?}",
             case.filename
         );
     }

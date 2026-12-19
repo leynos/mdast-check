@@ -224,11 +224,12 @@ fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
 ///
 /// Only the first line is localized by `ortho_config`; the tail is `clap`'s
 /// usage block followed by "For more information, try '--help'.". The raw
-/// localized error already carries `clap`'s `error: ` prefix, which the caller
-/// adds once, so it is stripped here.
+/// localized error already carries `clap`'s English `error: ` prefix, which is
+/// stripped here so the caller can add the catalogue's own diagnostic prefix
+/// once.
 fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
     let message = usage_error_message(error, localizer);
-    format!("{message}\n{}\n", render(localizer, MessageId::TryHelp))
+    format!("{message}\n{}", render(localizer, MessageId::TryHelp))
 }
 
 /// Returns the localized first line of a `clap` usage error.
@@ -324,10 +325,8 @@ fn report(
     localizer: &dyn ortho_config::Localizer,
 ) -> RunOutcome {
     if outcome == RunOutcome::InternalFailure {
-        let text = format!(
-            "error: {}\n",
-            render(localizer, MessageId::ValidationUnavailable)
-        );
+        let message = render(localizer, MessageId::ValidationUnavailable);
+        let text = format!("{}\n", diagnostic_line(localizer, &message));
         context.streams.stderr.write_all(text.as_bytes()).ok();
         context.streams.stderr.flush().ok();
     }
@@ -346,16 +345,22 @@ fn write_diagnostic(
 }
 
 /// Renders an invocation error as either `clap`'s localized text or a
-/// catalogue message.
+/// catalogue message, inside the catalogue's diagnostic prefix.
 fn diagnostic(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
-    if let Some(usage) = error.usage_error() {
-        return format!("error: {}\n", render_error_tail(usage, localizer));
-    }
-    let message = error.message().map_or_else(
-        || String::from("error"),
-        |message| render_with_arguments(localizer, message, &error.arguments()),
+    let message = error.usage_error().map_or_else(
+        || {
+            error.message().map_or_else(String::new, |message| {
+                render_with_arguments(localizer, message, &error.arguments())
+            })
+        },
+        |usage| render_error_tail(usage, localizer),
     );
-    format!("error: {message}\n")
+    format!("{}\n", diagnostic_line(localizer, &message))
+}
+
+/// Wraps one localized message in the catalogue's diagnostic prefix.
+fn diagnostic_line(localizer: &dyn ortho_config::Localizer, message: &str) -> String {
+    render_with(localizer, MessageId::Diagnostic, &[("message", message)])
 }
 
 /// Renders a catalogue message with owned interpolation values.

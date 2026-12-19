@@ -43,11 +43,11 @@ Feature: Validate command invocation
     And the pipeline was not called
 
   Scenario: The configuration file supplies the schema
-    Given a validation pipeline that reports the document valid
-    And a configuration file "conf/mdast-check.toml" with schema "article.json"
-    When the user runs "validate --document article.md --config conf/mdast-check.toml"
+    Given the tested configuration example "config-file" is installed as "mdast-check.toml"
+    And a validation pipeline that reports the document valid
+    When the user runs "validate --document docs/article.md --config mdast-check.toml"
     Then the exit code is 0
-    And the pipeline received a schema path ending in "article.json"
+    And the pipeline received a schema path ending in "schemas/article.json"
 
   Scenario: The environment overrides the configuration file
     Given a validation pipeline that reports the document valid

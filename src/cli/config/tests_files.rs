@@ -25,6 +25,14 @@ impl ConfigFile {
     }
 }
 
+/// A configuration file named `c.toml` with `contents`.
+fn c_toml(contents: &'static str) -> ConfigFile {
+    ConfigFile {
+        name: "c.toml",
+        contents,
+    }
+}
+
 /// One standalone file-failure case.
 struct FileFailureCase {
     /// The file written before resolving.
@@ -155,19 +163,13 @@ fn extends_cycle_is_rejected() {
 /// A malformed file or missing extended file reports the file it names.
 #[rstest]
 #[case::not_toml(FileFailureCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "not toml at all\n",
-    },
+    file: c_toml("not toml at all\n"),
     message: MessageId::ConfigFileMalformed,
     reported_suffix: "c.toml",
 })]
-#[case::extends_not_string(FileFailureCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "extends = 5\n",
-    },
-    message: MessageId::ConfigFileMalformed,
+#[case::extends_empty(FileFailureCase {
+    file: c_toml("extends = \"\"\n"),
+    message: MessageId::ConfigExtendsNonEmpty,
     reported_suffix: "c.toml",
 })]
 #[case::missing_parent(FileFailureCase {
@@ -206,50 +208,47 @@ fn file_failure_names_the_file(#[case] case: FileFailureCase) {
 /// A wrong TOML value type names the file and the offending key.
 #[rstest]
 #[case::boolean(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "[cmds.validate]\nfail_fast = \"yes\"\n",
-    },
+    file: c_toml("[cmds.validate]\nfail_fast = \"yes\"\n"),
     key: "fail_fast",
     message: MessageId::ConfigExpectedBoolean,
 })]
 #[case::string_mimics_unknown_key(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "[cmds.validate]\nfail_fast = \"unknown field `x`\"\n",
-    },
+    file: c_toml("[cmds.validate]\nfail_fast = \"unknown field `x`\"\n"),
     key: "fail_fast",
     message: MessageId::ConfigExpectedBoolean,
 })]
 #[case::string(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "[cmds.validate]\nschema = 5\n",
-    },
+    file: c_toml("[cmds.validate]\nschema = 5\n"),
     key: "schema",
     message: MessageId::ConfigExpectedString,
 })]
 #[case::integer(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "[cmds.validate]\nmax_errors = \"3\"\n",
-    },
+    file: c_toml("[cmds.validate]\nmax_errors = \"3\"\n"),
     key: "max_errors",
     message: MessageId::ConfigExpectedInteger,
 })]
+#[case::extends_type(WrongTypeCase {
+    file: c_toml("extends = 5\n"),
+    key: "extends",
+    message: MessageId::ConfigExpectedString,
+})]
 #[case::validate_table(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "[cmds]\nvalidate = \"yes\"\n",
-    },
+    file: c_toml("[cmds]\nvalidate = \"yes\"\n"),
+    key: "validate",
+    message: MessageId::ConfigExpectedTable,
+})]
+#[case::validate_array(WrongTypeCase {
+    file: c_toml("[cmds]\nvalidate = []\n"),
     key: "validate",
     message: MessageId::ConfigExpectedTable,
 })]
 #[case::cmds_table(WrongTypeCase {
-    file: ConfigFile {
-        name: "c.toml",
-        contents: "cmds = 5\n",
-    },
+    file: c_toml("cmds = 5\n"),
+    key: "cmds",
+    message: MessageId::ConfigExpectedTable,
+})]
+#[case::cmds_array(WrongTypeCase {
+    file: c_toml("cmds = []\n"),
     key: "cmds",
     message: MessageId::ConfigExpectedTable,
 })]
@@ -275,6 +274,82 @@ fn wrong_type_names_key(#[case] case: WrongTypeCase) {
         vec![("path", path.clone()), ("key", case.key.to_owned())],
         "the rendered error must interpolate only the path and key"
     );
+}
+
+/// A file whose directory cannot be canonicalized is reported by name.
+#[test]
+fn canonicalization_failure_names_the_file() {
+    let (_dir, root) = temp_dir();
+    let missing = root.join("gone.toml");
+    let value = ortho_config::serde_json::json!({
+        "cmds": { "validate": { "schema": "s.json" } }
+    });
+    let Err(error) = super::file::check_file(&value, missing) else {
+        panic!("a path that cannot be canonicalized is rejected");
+    };
+    let InvocationError::Config {
+        path,
+        message,
+        chain,
+    } = &error
+    else {
+        panic!("expected a configuration error, got {error:?}");
+    };
+    assert_eq!(
+        *message,
+        MessageId::ConfigFileUnreadable,
+        "an unresolvable path must report ConfigFileUnreadable"
+    );
+    assert!(
+        path.ends_with("gone.toml"),
+        "the error must name the file, got {path}"
+    );
+    assert!(chain.is_none(), "this failure has no extends chain");
+}
+
+/// A non-UTF-8 working directory is reported with the requested config path.
+#[cfg(unix)]
+#[test]
+fn non_utf8_working_directory_names_requested_config() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let bad_dir = OsString::from_vec(vec![b'/', b'b', b'a', b'd', 0xff]);
+    let env = MapEnv::new().with_current_dir(bad_dir);
+    let validate_args = parse_validate_args(vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--config"),
+        String::from("conf.toml"),
+    ]);
+    let error = resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect_err("a non-UTF-8 working directory is rejected");
+    let InvocationError::Config {
+        path,
+        message,
+        chain,
+    } = &error
+    else {
+        panic!("expected a configuration error, got {error:?}");
+    };
+    assert_eq!(
+        *message,
+        MessageId::ConfigWorkingDirectoryNonUtf8,
+        "a non-UTF-8 working directory must report its own message"
+    );
+    assert_eq!(
+        path, "conf.toml",
+        "the message must keep the requested configuration path"
+    );
+    assert!(chain.is_none(), "this failure has no extends chain");
 }
 
 /// An extensionless file is parsed as TOML and accepted.

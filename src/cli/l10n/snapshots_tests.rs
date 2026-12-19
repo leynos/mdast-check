@@ -25,6 +25,7 @@ fn render_all(localizer: &dyn ortho_config::Localizer, message: MessageId) -> St
             ("variable", "VAR"),
             ("chain", "a -> b"),
             ("argument", "--document <PATH>"),
+            ("message", "example error"),
         ],
     )
 }
@@ -114,9 +115,14 @@ fn clap_error_messages_are_stable() {
             Some(&command),
         );
         let message = crate::cli::run::usage_error_message(&clap_error, localizer.as_ref());
+        let line = render_with(
+            localizer.as_ref(),
+            MessageId::Diagnostic,
+            &[("message", message.as_str())],
+        );
         write!(
             rendered,
-            "{label}:\nerror: {message}\n{}\n",
+            "{label}:\n{line}\n{}\n",
             render(localizer.as_ref(), MessageId::TryHelp)
         )
         .expect("writing to a String cannot fail");

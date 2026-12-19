@@ -60,13 +60,15 @@ mdast-check-msg-config-expected-boolean = 構成ファイル { $path }: `{ $key 
 mdast-check-msg-config-expected-integer = 構成ファイル { $path }: `{ $key }` は 1 以上の整数である必要があります。
 mdast-check-msg-config-expected-table = 構成ファイル { $path }: `{ $key }` はテーブルである必要があります。
 mdast-check-msg-config-path-unresolved = 構成ファイル { $path } を作業ディレクトリに対して解決できません。
-mdast-check-msg-config-working-directory-non-utf8 = 作業ディレクトリが UTF-8 として正しくありません。
+mdast-check-msg-config-working-directory-non-utf8 = 構成ファイル { $path } を作業ディレクトリに対して解決できません。作業ディレクトリが UTF-8 として正しくありません。
 mdast-check-msg-config-merge-failed = 構成された設定値を結合できません。
 mdast-check-msg-config-unknown-key = { $path }: 不明な構成キー `{ $key }` です。`[cmds.validate]` で指定できるのは schema、schema_format、format、fail_fast、max_errors、quiet です。
 mdast-check-msg-config-extends-cycle = 構成ファイル { $path } が循環して自身を extends しています。{ $chain }
+mdast-check-msg-config-extends-non-empty = 構成ファイル { $path }: `extends` は空でない文字列である必要があります。
 mdast-check-msg-env-unknown-variable = 不明な環境変数 { $variable } です。使用できる名前は MDAST_CHECK_CMDS_VALIDATE_SCHEMA、MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT、MDAST_CHECK_CMDS_VALIDATE_FORMAT、MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST、MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS、MDAST_CHECK_CMDS_VALIDATE_QUIET です。
 mdast-check-msg-env-non-utf8 = 環境変数 { $variable } が UTF-8 として正しくありません。
 mdast-check-msg-validation-unavailable = 文書の検証はまだ実装されていません。
+mdast-check-msg-diagnostic = エラー: { $message }
 
 clap-error-missing-argument = 必須の引数がありません: { $argument }
 clap-error-unknown-argument = 不明な引数です: { $argument }

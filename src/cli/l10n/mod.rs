@@ -97,12 +97,16 @@ pub enum MessageId {
     ConfigFileUnknownKey,
     /// A configuration file's `extends` chain forms a cycle.
     ConfigExtendsCycle,
+    /// A configuration file's `extends` value is an empty string.
+    ConfigExtendsNonEmpty,
     /// A configuration environment variable has an unrecognized suffix.
     EnvUnknownVariable,
     /// An environment variable's value is not valid UTF-8.
     EnvNonUtf8,
     /// The pipeline is not implemented in this release.
     ValidationUnavailable,
+    /// The complete diagnostic line, wrapping one rendered message.
+    Diagnostic,
     /// The line that replaces `clap`'s English "For more information" tail.
     TryHelp,
     /// The `Usage:` help heading.
@@ -119,7 +123,7 @@ pub enum MessageId {
 
 impl MessageId {
     /// Every identifier, so tests can check callers against it.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 34] = [
         Self::ValueEmpty,
         Self::ValueSchemaDashReserved,
         Self::ValueInvalidFormat,
@@ -143,9 +147,11 @@ impl MessageId {
         Self::ConfigMergeFailed,
         Self::ConfigFileUnknownKey,
         Self::ConfigExtendsCycle,
+        Self::ConfigExtendsNonEmpty,
         Self::EnvUnknownVariable,
         Self::EnvNonUtf8,
         Self::ValidationUnavailable,
+        Self::Diagnostic,
         Self::TryHelp,
         Self::HelpHeadingUsage,
         Self::HelpHeadingOptions,
@@ -192,9 +198,11 @@ impl MessageId {
             Self::ConfigMergeFailed => "mdast-check-msg-config-merge-failed",
             Self::ConfigFileUnknownKey => "mdast-check-msg-config-unknown-key",
             Self::ConfigExtendsCycle => "mdast-check-msg-config-extends-cycle",
+            Self::ConfigExtendsNonEmpty => "mdast-check-msg-config-extends-non-empty",
             Self::EnvUnknownVariable => "mdast-check-msg-env-unknown-variable",
             Self::EnvNonUtf8 => "mdast-check-msg-env-non-utf8",
             Self::ValidationUnavailable => "mdast-check-msg-validation-unavailable",
+            Self::Diagnostic => "mdast-check-msg-diagnostic",
             Self::TryHelp => "mdast-check-msg-try-help",
             Self::HelpHeadingUsage => "mdast-check-msg-usage-heading",
             Self::HelpHeadingOptions => "mdast-check-msg-options-heading",

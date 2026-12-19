@@ -14,9 +14,9 @@ spelling); Japanese (`ja-JP`) also ships in this release. The surfaces are the
 command-line help, the version line, argument-parsing errors, configuration and
 value errors, and the placeholder message.
 
-There is one initialization stage: [`cli::run`](../src/cli/run.rs) resolves the
-locale and builds the localizer before it parses anything, so help and errors
-use the same language.
+There is one initialization stage: [`cli::run`](../src/cli/run/mod.rs) resolves
+the locale and builds the localizer before it parses anything, so help and
+errors use the same language.
 
 ## 2. The locale registry
 
@@ -97,6 +97,7 @@ text if a placeable is missing. The variables in this release are:
 | `{ $argument }`          | A command-line argument, verbatim (parser text)   |
 | `{ $valid_subcommands }` | The accepted subcommands                          |
 | `{ $subcommand }`        | An unrecognized subcommand                        |
+| `{ $message }`           | A rendered diagnostic message, verbatim           |
 
 _Table 2: Placeable variables._
 

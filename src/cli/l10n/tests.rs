@@ -20,6 +20,7 @@ fn render_all(localizer: &dyn ortho_config::Localizer, message: MessageId) -> St
             ("variable", "VAR"),
             ("chain", "a -> b"),
             ("argument", "--document <PATH>"),
+            ("message", "example error"),
         ],
     )
 }

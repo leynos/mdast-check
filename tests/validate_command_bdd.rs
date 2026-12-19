@@ -23,10 +23,16 @@ use ortho_config::MapEnv;
 use rstest::fixture;
 use rstest_bdd_macros::{given, then, when};
 
+#[path = "support/markdown_examples.rs"]
+mod markdown_examples;
 #[path = "support/pseudo_locale.rs"]
 mod pseudo_locale;
 
+use markdown_examples::load;
 use pseudo_locale::pseudo_locale_source;
+
+/// The user's guide whose tested configuration example the BDD step reuses.
+const USERS_GUIDE: &str = include_str!("../docs/users-guide.md");
 
 /// The error type a step reports.
 type StepError = Box<dyn std::error::Error>;
@@ -195,6 +201,22 @@ fn execute(world: &mut World, arguments: &str) -> Result<(), StepError> {
 fn pipeline_reports(world: &mut World, outcome: Quoted) -> Result<(), StepError> {
     let outcome_text = outcome.into_inner();
     world.result = Some(result_for(&outcome_text)?);
+    Ok(())
+}
+
+#[given("the tested configuration example {identifier} is installed as {path}")]
+fn tested_configuration_example(
+    world: &mut World,
+    identifier: Quoted,
+    path: Quoted,
+) -> Result<(), StepError> {
+    let name = identifier.into_inner();
+    let examples = load(USERS_GUIDE)?;
+    let example = examples
+        .iter()
+        .find(|example| example.language == "toml" && example.identifier == name)
+        .ok_or_else(|| format!("no tested toml example named {name}"))?;
+    world.config_file = Some((path.into_inner(), example.body.clone()));
     Ok(())
 }
 

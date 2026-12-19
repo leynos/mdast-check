@@ -3,7 +3,7 @@
 //! `ortho_config`'s subcommand loaders discover files from ambient directories
 //! and offer no input for an explicit path, so this module loads the chain
 //! itself with `load_config_file_as_chain` and pushes one layer per file. That
-//! keeps file selection explicit and process-free.
+//! keeps file selection explicit and avoids ambient discovery or process state.
 //!
 //! Each file is checked before its layer is pushed:
 //!
@@ -104,26 +104,59 @@ fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf
 
 /// Checks one file's value and reduces it to its `cmds.validate` table.
 pub(super) fn check_file(value: &Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
-    let root: StrictRoot = ortho_config::serde_json::from_value(value.clone())
-        .map_err(|_| file_error::parse_error(&path, value))?;
-    let checked = match root.cmds.and_then(|cmds| cmds.validate) {
-        Some(parsed) => check_values(&parsed, &path)?,
-        None => Map::new(),
-    };
-    let canonical = canonical_dir(&path);
-    Ok(FileLayer {
-        value: Value::Object(rebase_schema(checked, &canonical)),
-        path,
-    })
+    let canonical = canonical_dir(&path)?;
+    check_file_in(value, path, &canonical)
 }
 
-/// Returns the canonical directory of a file, or the file's own directory.
-fn canonical_dir(path: &Utf8Path) -> Utf8PathBuf {
-    path.canonicalize_utf8()
-        .ok()
-        .and_then(|canonical| canonical.parent().map(Utf8Path::to_owned))
-        .or_else(|| path.parent().map(Utf8Path::to_owned))
-        .unwrap_or_default()
+/// Checks one file's value against `path` and rebases it against `dir`.
+///
+/// This is the in-memory form of [`check_file`] for callers that already know
+/// the canonical directory and do not touch the filesystem.
+pub(super) fn check_file_in(
+    value: &Value,
+    path: Utf8PathBuf,
+    dir: &Utf8Path,
+) -> Result<FileLayer, InvocationError> {
+    let checked = checked_values(value, &path)?;
+    Ok(layer_from_checked(checked, path, dir))
+}
+
+/// Parses and checks a file value, returning its `cmds.validate` table.
+fn checked_values(value: &Value, path: &Utf8Path) -> Result<Map<String, Value>, InvocationError> {
+    file_error::validate_file(path, value)?;
+    let root: StrictRoot = ortho_config::serde_json::from_value(value.clone())
+        .map_err(|_| file_error::malformed(path))?;
+    root.cmds
+        .and_then(|cmds| cmds.validate)
+        .map_or_else(|| Ok(Map::new()), |parsed| check_values(&parsed, path))
+}
+
+/// Rebases checked values against `dir` and packages the file layer.
+fn layer_from_checked(checked: Map<String, Value>, path: Utf8PathBuf, dir: &Utf8Path) -> FileLayer {
+    FileLayer {
+        value: Value::Object(rebase_schema(checked, dir)),
+        path,
+    }
+}
+
+/// Returns the canonical directory of a file, reporting failures.
+fn canonical_dir(path: &Utf8Path) -> Result<Utf8PathBuf, InvocationError> {
+    let canonical = path
+        .canonicalize_utf8()
+        .map_err(|_| unreadable_config(path))?;
+    canonical
+        .parent()
+        .map(std::borrow::ToOwned::to_owned)
+        .ok_or_else(|| unreadable_config(path))
+}
+
+/// Reports that a configuration file's path cannot be resolved.
+fn unreadable_config(path: &Utf8Path) -> InvocationError {
+    InvocationError::Config {
+        path: path.to_string(),
+        message: MessageId::ConfigFileUnreadable,
+        chain: None,
+    }
 }
 
 /// Rebases a relative `schema` value against `dir`.

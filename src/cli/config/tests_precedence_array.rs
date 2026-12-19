@@ -246,8 +246,12 @@ fn check_row(row: &Row) {
     }
     let file_value: ortho_config::serde_json::Value =
         ortho_config::toml::from_str(&inputs.toml).expect("the in-memory TOML parses");
-    let layer = super::file::check_file(&file_value, camino::Utf8PathBuf::from("c.toml"))
-        .expect("the file layer passes the real check");
+    let layer = super::file::check_file_in(
+        &file_value,
+        camino::Utf8PathBuf::from("c.toml"),
+        camino::Utf8Path::new("."),
+    )
+    .expect("the file layer passes the real check");
     let validate_args = parse_validate_args(inputs.argv);
     let merged = resolve_layers(
         &validate_args,

@@ -64,6 +64,11 @@ the user supplied.
 
 ### Hints and remedy lines
 
+Every diagnostic line is wrapped by `mdast-check-msg-diagnostic`, whose value
+carries the localized `error:` prefix around `{ $message }`. Translate the
+prefix word, keep `{ $message }` unchanged, and leave the message it wraps to
+that message's own entry.
+
 One short instruction in the reader's natural imperative. The only hint line in
 this release is `mdast-check-msg-try-help`, which replaces the parser's English
 "for more information" tail:

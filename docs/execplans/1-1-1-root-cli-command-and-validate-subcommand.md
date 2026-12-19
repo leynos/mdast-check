@@ -745,12 +745,12 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 8,729 net lines against the 3,300 ceiling,
-  while configuration (41 of 90), documentation (1,280 of 1,400), and the
+- Tolerance deviation: code changed 9,046 net lines against the 3,300 ceiling,
+  while configuration (41 of 90), documentation (1,286 of 1,400), and the
   non-ExecPlan file count (59 of 60, including `Cargo.lock`, three snapshots,
   and two new files; 60 of 60 if the excluded vendored guide is also counted)
   stayed within their limits. The plan requires stopping at the code ceiling;
-  implementation and the assessment repair continued under the user's standing
+  implementation and the assessment repairs continued under the user's standing
   directive to complete the task and merge the pull request. That directive is
   recorded here as explicit acceptance of the tolerance deviation for this
   delivery.
@@ -1947,6 +1947,31 @@ japanese-entry-deleted: REJECTED (exit 101, test failed, no compile failure)
 japanese-value-copied-from-english: REJECTED (exit 101, test failed, no compile failure)
 clap-help-subcommand-re-enabled: REJECTED (exit 101, test failed, no compile failure)
 wrong-type-key-classification-disabled: REJECTED (exit 101, test failed, no compile failure)
+raw-table-array-check-disabled: REJECTED (exit 101, test failed, no compile failure)
+extends-attribution-disabled: REJECTED (exit 101, test failed, no compile failure)
+diagnostic-prefix-hardcoded-english: REJECTED (exit 101, test failed, no compile failure)
+```
+
+### Second assessment repair gate evidence (2026-12-19)
+
+Gates were rerun sequentially on the repair candidate following `c77a875` with
+output captured under `/tmp` as
+`/tmp/<gate>-mdast-check-1-1-1-root-cli-command-and-validate-subcommand.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 169 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 77.22s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for every scored changed Rust file (11 files).
 ```
 
 ## Idempotence and recovery
@@ -2083,6 +2108,40 @@ defects. All four are repaired in the commit that follows `0b5ec2d`:
    scenarios for environment-over-file and command-line-over-environment
    precedence assert the pipeline-visible schema path, and `run::report`
    receives the resolved `ReportOptions` as the later rendering boundary.
+
+### Second CodeRabbit ExecPlan assessment repair (2026-12-19)
+
+The follow-up assessment `mdast-check-1-1-1-2026-12-19-c77a875` (base
+`2cd66d6`, head `c77a875`, plan blob
+`98e267a55ab14abd6b42219effebe3100c09b1fa`) confirmed the four previous repairs
+and reported four further defects plus a pre-merge unit-architecture finding.
+All are repaired in the commit that follows `c77a875`:
+
+1. Raw table shape and value types are validated before `serde`
+   deserialization in `cli::config::file_error::validate_file`, so a JSON
+   sequence such as `cmds = []` or `[cmds] validate = []` is rejected with
+   `ConfigExpectedTable` naming the table instead of deserializing as an empty
+   table. Unit cases cover both arrays and run-boundary pseudo-locale and
+   Japanese cases cover the same rejection.
+2. Error attribution is preserved: a non-string `extends` value reports
+   `ConfigExpectedString` with key `extends`; an empty `extends` reports the new
+   `ConfigExtendsNonEmpty` message; and the non-UTF-8 working-directory
+   message now interpolates the requested configuration path. Unit and
+   run-boundary tests cover the path and localized rendering.
+3. The complete diagnostic line is localized through the new
+   `mdast-check-msg-diagnostic` message, replacing the literal English `error:`
+   prefix in `cli::run`. Pseudo-locale tests require the line to begin with the
+   catalogue marker and Japanese tests require `エラー:`; both reject the
+   English prefix. The translators' guide records the `{ $message }` placeable
+   and the localization style guide records the wrapper contract.
+4. The BDD configuration scenario loads the tested `config-file` example from
+   `docs/users-guide.md` through the shared tested-example loader, and the
+   translators' guide link to `cli::run` now points to `src/cli/run/mod.rs`.
+5. `cli::config::file::canonical_dir` is fallible: a canonicalization failure
+   maps to `ConfigFileUnreadable` instead of being hidden by a fallback, and
+   `check_file` propagates it. `check_file_in` provides the in-memory seam for
+   precedence tests, and `canonicalization_failure_names_the_file` guards the
+   error path.
 
 ### EP-M0 feasibility probe (2026-12-16)
 

@@ -16,6 +16,7 @@ use camino::Utf8PathBuf;
 use cap_std::fs_utf8::Dir;
 use ortho_config::{EnvSource, MapEnv, ScanEnvSource};
 
+use super::tests::run_args;
 use super::{RunContext, Streams, run};
 use crate::cli::l10n::Catalogues;
 use crate::outcome::RunOutcome;
@@ -220,5 +221,47 @@ fn a_relative_config_reads_the_working_directory() {
         env.current_dir_calls(),
         1,
         "a relative --config resolves once through current_dir"
+    );
+}
+
+/// A non-UTF-8 working directory names the requested config path in Japanese.
+#[cfg(unix)]
+#[test]
+fn japanese_non_utf8_working_directory_names_config() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let bad_dir = OsString::from_vec(vec![b'/', b'b', b'a', b'd', 0xff]);
+    let env = MapEnv::new()
+        .with_current_dir(bad_dir)
+        .with_var("LANG", "ja");
+    let (outcome, stdout, stderr) = run_args(
+        &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--config",
+            "conf.toml",
+        ],
+        &PendingPipeline,
+        &env,
+        &Catalogues::shipped(),
+    );
+    assert_eq!(
+        outcome,
+        RunOutcome::InvalidInvocation,
+        "an unresolved config path must exit 2"
+    );
+    assert!(
+        stdout.is_empty(),
+        "the error must write nothing to stdout, got {stdout:?}"
+    );
+    assert!(
+        stderr.starts_with("エラー: "),
+        "the Japanese diagnostic must open with its prefix, got {stderr:?}"
+    );
+    assert!(
+        stderr.contains("conf.toml"),
+        "the diagnostic must name the requested config, got {stderr:?}"
     );
 }

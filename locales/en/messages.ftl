@@ -66,13 +66,15 @@ mdast-check-msg-config-expected-boolean = Configuration file { $path }: `{ $key 
 mdast-check-msg-config-expected-integer = Configuration file { $path }: `{ $key }` must be a positive whole number.
 mdast-check-msg-config-expected-table = Configuration file { $path }: `{ $key }` must be a table.
 mdast-check-msg-config-path-unresolved = Cannot resolve configuration file { $path } against the working directory.
-mdast-check-msg-config-working-directory-non-utf8 = The working directory is not valid UTF-8.
+mdast-check-msg-config-working-directory-non-utf8 = Cannot resolve configuration file { $path } against the working directory: the working directory is not valid UTF-8.
 mdast-check-msg-config-merge-failed = Cannot combine configuration values from the configured sources.
 mdast-check-msg-config-unknown-key = { $path }: unknown configuration key `{ $key }`; accepted keys are schema, schema_format, format, fail_fast, max_errors, and quiet under [cmds.validate].
 mdast-check-msg-config-extends-cycle = Configuration file { $path } extends itself in a cycle: { $chain }
+mdast-check-msg-config-extends-non-empty = Configuration file { $path }: `extends` must be a non-empty string.
 mdast-check-msg-env-unknown-variable = Unknown environment variable { $variable }; accepted names are MDAST_CHECK_CMDS_VALIDATE_SCHEMA, MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT, MDAST_CHECK_CMDS_VALIDATE_FORMAT, MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST, MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS, and MDAST_CHECK_CMDS_VALIDATE_QUIET.
 mdast-check-msg-env-non-utf8 = Environment variable { $variable } is not valid UTF-8.
 mdast-check-msg-validation-unavailable = Document validation is not implemented yet.
+mdast-check-msg-diagnostic = error: { $message }
 
 clap-error-missing-argument = Missing required argument: { $argument }
 clap-error-unknown-argument = Unknown argument: { $argument }
