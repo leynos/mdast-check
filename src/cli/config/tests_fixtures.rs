@@ -287,6 +287,30 @@ fn invalid_config_path_is_rejected(#[case] target: ConfigTarget, #[case] expecte
     );
 }
 
+/// A loader failure retains the original error as its source.
+#[test]
+fn loader_failure_retains_original_error_source() {
+    let (_dir, root) = temp_dir();
+    let mut validate_args = args_for(&[]);
+    validate_args.config = Some(write_config(&root, "c.toml", "not toml at all\n").to_string());
+    let error = resolve_in(&root, &validate_args).expect_err("the malformed file is rejected");
+    let source =
+        std::error::Error::source(&error).expect("a loader failure must retain its original error");
+    assert!(
+        source.downcast_ref::<ortho_config::OrthoError>().is_some(),
+        "the retained source must be the original OrthoError, got {source}"
+    );
+    let dependency_text = source.to_string();
+    assert!(
+        error
+            .arguments()
+            .iter()
+            .all(|(_, value)| !value.contains(&dependency_text)),
+        "localized interpolation must not include dependency text, got {:?}",
+        error.arguments()
+    );
+}
+
 /// An unknown key in a file is rejected and names the key.
 #[test]
 fn unknown_keys_are_rejected() {

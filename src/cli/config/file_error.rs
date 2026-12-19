@@ -7,6 +7,8 @@
 //! from the raw file value, so no dependency text reaches a localized
 //! diagnostic.
 
+use std::sync::Arc;
+
 use camino::Utf8Path;
 use ortho_config::OrthoError;
 use ortho_config::serde_json::{Map, Value};
@@ -15,20 +17,27 @@ use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 
 /// Maps a file-chain loading failure to a localized invocation error.
-pub(super) fn load_error(requested_path: &str, error: &OrthoError) -> InvocationError {
-    match error {
+///
+/// The original loader error is retained as the invocation error's source so
+/// callers can inspect it, while the localized diagnostic uses only the
+/// catalogue message.
+pub(super) fn load_error(requested_path: &str, error: Arc<OrthoError>) -> InvocationError {
+    let failure = match error.as_ref() {
         OrthoError::CyclicExtends { cycle } => InvocationError::Config {
             path: requested_path.to_owned(),
             message: MessageId::ConfigExtendsCycle,
             chain: Some(cycle.clone()),
+            source: None,
         },
         OrthoError::File { path, source } => file_failure(path, source.as_ref()),
         _ => InvocationError::Config {
             path: requested_path.to_owned(),
             message: MessageId::ConfigFileMalformed,
             chain: None,
+            source: None,
         },
-    }
+    };
+    failure.with_source(error)
 }
 
 /// Maps one file loader failure, preserving attribution to a bad `extends`.
@@ -44,6 +53,7 @@ fn file_failure(
         path: path_text,
         message: file_error_message(path, source),
         chain: None,
+        source: None,
     }
 }
 
@@ -65,6 +75,7 @@ fn extends_failure(
             path: path.to_owned(),
             message: MessageId::ConfigExtendsNonEmpty,
             chain: None,
+            source: None,
         });
     }
     if message.starts_with("'extends' key must be a string") {
@@ -72,6 +83,7 @@ fn extends_failure(
             path: path.to_owned(),
             key: String::from("extends"),
             message: MessageId::ConfigExpectedString,
+            source: None,
         });
     }
     None
@@ -194,6 +206,7 @@ pub(super) fn malformed(path: &Utf8Path) -> InvocationError {
         path: path.to_string(),
         message: MessageId::ConfigFileMalformed,
         chain: None,
+        source: None,
     }
 }
 
@@ -211,6 +224,7 @@ fn table_error(path: &Utf8Path, key: &str) -> InvocationError {
         path: path.to_string(),
         key: key.to_owned(),
         message: MessageId::ConfigExpectedTable,
+        source: None,
     }
 }
 
@@ -226,6 +240,7 @@ fn value_error(path: &Utf8Path, key: &str, raw: &Value) -> Option<InvocationErro
         path: path.to_string(),
         key: key.to_owned(),
         message: expected,
+        source: None,
     })
 }
 

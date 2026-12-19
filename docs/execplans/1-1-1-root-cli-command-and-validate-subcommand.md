@@ -745,7 +745,7 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,894 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 9,994 net lines against the 3,300 ceiling,
   while configuration (43 of 90), documentation (1,294 of 1,400), and the
   non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
   and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
@@ -2094,6 +2094,29 @@ negative controls -> all 19 seeded faults rejected (exit 101, test failed, no co
   including config-symlink-target-not-canonicalized.
 ```
 
+### Assessment source-retention repair gate evidence (2026-12-20)
+
+Gates were rerun sequentially on the repair candidate following `69108b8` with
+output captured under `/tmp` as
+`/tmp/<gate>-mdast-check-1-1-1-root-cli-command-and-validate-subcommand.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 178 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 66.45s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for all six scored changed Rust files.
+negative controls -> all 19 seeded faults rejected (exit 101, test failed, no compile failure).
+```
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2376,6 +2399,24 @@ remaining items:
    canonicalization failures report `ConfigFileUnreadable`.
 
 The tolerance counts were refreshed to 9,894 code lines, 43 configuration
+lines, 1,294 documentation lines, and 60 non-ExecPlan files.
+
+### Assessment source-retention repair (2026-12-20)
+
+The assessment `mdast-check-1-1-1-2026-12-19-69108b8` confirmed the library
+boundary and symlink repairs and reported one EP-M3 omission: the original
+configuration loader error was classified but not retained as an error source.
+`InvocationError::Config` and `ConfigValue` now carry an optional `ErrorSource`,
+`load_error` accepts the loader's `Arc<OrthoError>` and attaches it through
+`with_source`, and `std::error::Error::source` exposes the retained cause.
+`ConfigFileMalformed` rendering and interpolation still use only catalogue
+messages and the file path. The test
+`loader_failure_retains_original_error_source` asserts that a real loader
+failure's source downcasts to `OrthoError` and that its interpolated values do
+not contain dependency text; the existing pseudo-locale and Japanese
+configuration tests continue to check the localized output.
+
+The tolerance counts were refreshed to 9,994 code lines, 43 configuration
 lines, 1,294 documentation lines, and 60 non-ExecPlan files.
 
 ### EP-M0 feasibility probe (2026-12-16)
@@ -2687,3 +2728,8 @@ Reuse policy:
   configuration test was added and exposed a symlink rejection fixed by
   canonicalizing the configuration path before chain loading; and tolerance
   counts were refreshed to 9,894 code lines.
+- 2026-12-20: Assessment source-retention repair recorded:
+  `InvocationError::Config` and `ConfigValue` retain the original loader error
+  as a standard error source, the source-preservation test is added while
+  localized rendering remains catalogue-only, and tolerance counts were
+  refreshed to 9,994 code lines.

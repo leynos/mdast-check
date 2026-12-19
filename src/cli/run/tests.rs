@@ -293,6 +293,7 @@ fn synthetic_invocation_error(message: MessageId) -> InvocationError {
             path: "c.toml".to_owned(),
             key: "schema".to_owned(),
             message,
+            source: None,
         },
         MessageId::ConfigFileMissing
         | MessageId::ConfigFileNotRegular
@@ -307,6 +308,7 @@ fn synthetic_invocation_error(message: MessageId) -> InvocationError {
             message,
             chain: (message == MessageId::ConfigExtendsCycle)
                 .then(|| "a.toml -> b.toml -> a.toml".to_owned()),
+            source: None,
         },
         other => panic!("{other:?} is not an invocation-error message"),
     }

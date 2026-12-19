@@ -188,6 +188,7 @@ fn file_failure_names_the_file(#[case] case: FileFailureCase) {
         path,
         message,
         chain,
+        ..
     } = &error
     else {
         panic!("expected a configuration error, got {error:?}");
@@ -256,7 +257,10 @@ fn wrong_type_names_key(#[case] case: WrongTypeCase) {
     let (_dir, root) = temp_dir();
     let config = case.file.write(&root);
     let error = resolve_config(&root, &config).expect_err("the wrong type is rejected");
-    let InvocationError::ConfigValue { path, key, message } = &error else {
+    let InvocationError::ConfigValue {
+        path, key, message, ..
+    } = &error
+    else {
         panic!("expected a wrong-type error, got {error:?}");
     };
     assert_eq!(
@@ -291,6 +295,7 @@ fn canonicalization_failure_names_the_file() {
         path,
         message,
         chain,
+        ..
     } = &error
     else {
         panic!("expected a configuration error, got {error:?}");
@@ -336,6 +341,7 @@ fn non_utf8_working_directory_names_requested_config() {
         path,
         message,
         chain,
+        ..
     } = &error
     else {
         panic!("expected a configuration error, got {error:?}");

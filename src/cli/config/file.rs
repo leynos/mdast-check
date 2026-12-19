@@ -67,12 +67,13 @@ pub(crate) fn layers(
     };
     let path = resolve_config_path(config_path, env)?;
     let chain = load_config_file_as_chain(path.as_std_path())
-        .map_err(|error| file_error::load_error(config_path, &error))?;
+        .map_err(|error| file_error::load_error(config_path, error))?;
     let Some(loaded_chain) = chain else {
         return Err(InvocationError::Config {
             path: config_path.to_owned(),
             message: MessageId::ConfigFileMissing,
             chain: None,
+            source: None,
         });
     };
     loaded_chain
@@ -93,11 +94,11 @@ fn resolve_config_path(
 ) -> Result<Utf8PathBuf, InvocationError> {
     let path = absolute_config_path(config_path, env)?;
     path.canonicalize_utf8()
-        .map_err(|error| config_path_error(config_path, &error))
+        .map_err(|error| config_path_error(config_path, error))
 }
 
 /// Maps a configuration path resolution failure to a catalogue message.
-fn config_path_error(config_path: &str, error: &std::io::Error) -> InvocationError {
+fn config_path_error(config_path: &str, error: std::io::Error) -> InvocationError {
     let message = if error.kind() == std::io::ErrorKind::NotFound {
         MessageId::ConfigFileMissing
     } else {
@@ -107,7 +108,9 @@ fn config_path_error(config_path: &str, error: &std::io::Error) -> InvocationErr
         path: config_path.to_owned(),
         message,
         chain: None,
+        source: None,
     }
+    .with_source(std::sync::Arc::new(error))
 }
 
 /// Resolves a relative `--config` against the injected working directory.
@@ -120,6 +123,7 @@ fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf
         path: config.to_owned(),
         message: MessageId::ConfigPathUnresolved,
         chain: None,
+        source: None,
     })?;
     Utf8PathBuf::from_path_buf(current)
         .map(|dir| dir.join(path))
@@ -127,6 +131,7 @@ fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf
             path: config.to_owned(),
             message: MessageId::ConfigWorkingDirectoryNonUtf8,
             chain: None,
+            source: None,
         })
 }
 
@@ -184,6 +189,7 @@ fn unreadable_config(path: &Utf8Path) -> InvocationError {
         path: path.to_string(),
         message: MessageId::ConfigFileUnreadable,
         chain: None,
+        source: None,
     }
 }
 

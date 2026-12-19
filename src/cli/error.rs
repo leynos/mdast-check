@@ -9,6 +9,10 @@
 //! translated its first line; [`crate::cli::run`] appends the catalogue's
 //! "try help" line in place of `clap`'s English tail.
 //!
+//! Configuration loader failures retain the original error as the standard
+//! error source, while localized rendering continues to use only crate-owned
+//! catalogue messages; dependency text never reaches a user diagnostic.
+//!
 //! # Examples
 //!
 //! ```ignore
@@ -20,7 +24,12 @@
 //! assert!(error.arguments().is_empty());
 //! ```
 
+use std::sync::Arc;
+
 use crate::cli::l10n::MessageId;
+
+/// A retained underlying error that explains an invocation failure.
+pub(crate) type ErrorSource = Arc<dyn std::error::Error + Send + Sync + 'static>;
 
 /// A command-line or configuration error.
 #[derive(Debug)]
@@ -49,6 +58,8 @@ pub(crate) enum InvocationError {
         message: MessageId,
         /// The cycle chain when `message` is [`MessageId::ConfigExtendsCycle`].
         chain: Option<String>,
+        /// The original configuration loader error, when there was one.
+        source: Option<ErrorSource>,
     },
     /// A configuration file supplied a value of the wrong TOML type.
     ConfigValue {
@@ -58,6 +69,8 @@ pub(crate) enum InvocationError {
         key: String,
         /// The catalogue message naming the expected type.
         message: MessageId,
+        /// The original configuration loader error, when there was one.
+        source: Option<ErrorSource>,
     },
     /// A configuration file defined a key the schema does not accept.
     ConfigUnknownKey {
@@ -187,6 +200,37 @@ impl InvocationError {
             _ => None,
         }
     }
+
+    /// Retains an underlying error as this error's source.
+    ///
+    /// The source is available through [`std::error::Error::source`] but is
+    /// never included in localized output.
+    pub(crate) fn with_source(mut self, source: ErrorSource) -> Self {
+        match &mut self {
+            Self::Config { source: slot, .. } | Self::ConfigValue { source: slot, .. } => {
+                *slot = Some(source);
+            }
+            _ => {}
+        }
+        self
+    }
+}
+
+impl std::fmt::Display for InvocationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.message().map_or("usage error", MessageId::as_str))
+    }
+}
+
+impl std::error::Error for InvocationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Config { source, .. } | Self::ConfigValue { source, .. } => source
+                .as_deref()
+                .map(|error| error as &(dyn std::error::Error + 'static)),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -219,6 +263,7 @@ mod tests {
             path: "a.toml".to_owned(),
             message: MessageId::ConfigExtendsCycle,
             chain: Some("a.toml -> b.toml -> a.toml".to_owned()),
+            source: None,
         };
         assert_eq!(
             error.arguments(),
@@ -237,6 +282,7 @@ mod tests {
             path: "c.toml".to_owned(),
             message: MessageId::ConfigFileMissing,
             chain: None,
+            source: None,
         };
         assert_eq!(
             error.arguments(),
@@ -252,6 +298,7 @@ mod tests {
             path: "c.toml".to_owned(),
             key: "fail_fast".to_owned(),
             message: MessageId::ConfigExpectedBoolean,
+            source: None,
         };
         assert_eq!(error.message(), Some(MessageId::ConfigExpectedBoolean));
         assert_eq!(
