@@ -10,42 +10,44 @@ use std::process::Output;
 
 use assert_cmd::Command;
 
-/// Runs the binary with a clean environment in a temporary directory.
-fn run(root: &Path, arguments: &[&str]) -> Result<Output, Box<dyn std::error::Error>> {
-    run_with_env(root, arguments, &[])
+/// One invocation of the binary under test.
+struct Invocation<'a> {
+    /// The command-line arguments.
+    arguments: &'a [&'a str],
+    /// Environment variables set for the child.
+    variables: &'a [(&'a str, &'a str)],
 }
 
-/// Runs the binary with the given environment additions.
-fn run_with_env(
-    root: &Path,
-    arguments: &[&str],
-    variables: &[(&str, &str)],
-) -> Result<Output, Box<dyn std::error::Error>> {
+/// No environment additions for an invocation.
+const NO_VARIABLES: &[(&str, &str)] = &[];
+
+/// Runs the binary with a clean environment in a temporary directory.
+fn run(root: &Path, invocation: &Invocation<'_>) -> Result<Output, Box<dyn std::error::Error>> {
     let mut command = Command::cargo_bin("mdast-check")?;
     command
         .env_clear()
         .current_dir(root)
         .env("HOME", root)
         .env("XDG_CONFIG_HOME", root.join("config"))
-        .args(arguments);
-    for (name, value) in variables {
+        .args(invocation.arguments);
+    for (name, value) in invocation.variables {
         command.env(name, value);
     }
     Ok(command.output()?)
 }
 
 /// The exit status of a finished process.
-fn code(output: &std::process::Output) -> i32 {
+fn code(output: &Output) -> i32 {
     output.status.code().unwrap_or(-1)
 }
 
 /// A finished process's standard output.
-fn stdout(output: &std::process::Output) -> String {
+fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
 /// A finished process's standard error.
-fn stderr(output: &std::process::Output) -> String {
+fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
@@ -54,11 +56,57 @@ fn temp_dir() -> Result<tempfile::TempDir, Box<dyn std::error::Error>> {
     Ok(tempfile::tempdir()?)
 }
 
+/// Runs an invocation in a fresh directory and checks its exit and streams.
+fn assert_run(invocation: &Invocation<'_>, expected: Expected<'_>) {
+    let dir = temp_dir().expect("a temporary directory is created");
+    let output = run(dir.path(), invocation).expect("the binary runs");
+    assert_eq!(
+        code(&output),
+        expected.exit,
+        "{} must exit {}",
+        expected.label,
+        expected.exit
+    );
+    assert!(
+        stdout(&output).is_empty(),
+        "{} writes no stdout",
+        expected.label
+    );
+    assert!(
+        !stderr(&output).is_empty(),
+        "{} explains itself on stderr",
+        expected.label
+    );
+    if let Some(token) = expected.stderr_contains {
+        assert!(
+            stderr(&output).contains(token),
+            "{} must name {token}: {}",
+            expected.label,
+            stderr(&output)
+        );
+    }
+}
+
+/// The expected outcome of a failing invocation.
+#[derive(Clone, Copy)]
+struct Expected<'a> {
+    /// A label for assertion messages.
+    label: &'a str,
+    /// The exit code the run must produce.
+    exit: i32,
+    /// A token the standard error must contain, if any.
+    stderr_contains: Option<&'a str>,
+}
+
 /// `--help` exits 0 and lists the subcommand on standard output.
 #[test]
 fn help_lists_the_validate_flags() {
     let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(dir.path(), &["--help"]).expect("the binary runs");
+    let invocation = Invocation {
+        arguments: &["--help"],
+        variables: NO_VARIABLES,
+    };
+    let output = run(dir.path(), &invocation).expect("the binary runs");
     assert_eq!(code(&output), 0, "help exits 0");
     assert!(
         stdout(&output).contains("validate"),
@@ -76,7 +124,11 @@ fn help_lists_the_validate_flags() {
 #[test]
 fn validate_help_lists_every_flag() {
     let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(dir.path(), &["validate", "--help"]).expect("the binary runs");
+    let invocation = Invocation {
+        arguments: &["validate", "--help"],
+        variables: NO_VARIABLES,
+    };
+    let output = run(dir.path(), &invocation).expect("the binary runs");
     assert_eq!(code(&output), 0, "validate help exits 0");
     let text = stdout(&output);
     for flag in [
@@ -98,35 +150,16 @@ fn validate_help_lists_every_flag() {
 #[test]
 fn version_prints_the_package_version() {
     let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(dir.path(), &["--version"]).expect("the binary runs");
+    let invocation = Invocation {
+        arguments: &["--version"],
+        variables: NO_VARIABLES,
+    };
+    let output = run(dir.path(), &invocation).expect("the binary runs");
     assert_eq!(code(&output), 0, "version exits 0");
     assert!(
         stdout(&output).contains(env!("CARGO_PKG_VERSION")),
         "version prints the package version: {}",
         stdout(&output)
-    );
-}
-
-/// A bare invocation exits 2 and explains itself on standard error.
-#[test]
-fn missing_subcommand_exits_2() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(dir.path(), &[]).expect("the binary runs");
-    assert_eq!(code(&output), 2, "a bare run exits 2");
-    assert!(stdout(&output).is_empty(), "a bare run writes no stdout");
-    assert!(!stderr(&output).is_empty(), "a bare run explains itself");
-}
-
-/// An unknown flag exits 2 and names itself.
-#[test]
-fn unknown_flag_exits_2() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(dir.path(), &["validate", "--colour"]).expect("the binary runs");
-    assert_eq!(code(&output), 2, "an unknown flag exits 2");
-    assert!(
-        stderr(&output).contains("--colour"),
-        "standard error must name the argument: {}",
-        stderr(&output)
     );
 }
 
@@ -153,67 +186,85 @@ fn non_utf8_argument_exits_2() {
     );
 }
 
-/// A missing `--schema` exits 2 and mentions the schema.
+/// Simple invocation failures that need no files or environment.
 #[test]
-fn missing_schema_exits_2() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output =
-        run(dir.path(), &["validate", "--document", "article.md"]).expect("the binary runs");
-    assert_eq!(code(&output), 2, "a missing schema exits 2");
-    assert!(
-        stderr(&output).contains("schema"),
-        "standard error must mention the schema: {}",
-        stderr(&output)
-    );
+fn invalid_invocations_exit_2() {
+    let cases = [
+        InvalidCase {
+            invocation: Invocation {
+                arguments: &[],
+                variables: NO_VARIABLES,
+            },
+            label: "a bare run",
+            stderr_contains: None,
+        },
+        InvalidCase {
+            invocation: Invocation {
+                arguments: &["validate", "--colour"],
+                variables: NO_VARIABLES,
+            },
+            label: "an unknown flag",
+            stderr_contains: Some("--colour"),
+        },
+        InvalidCase {
+            invocation: Invocation {
+                arguments: &["validate", "--document", "article.md"],
+                variables: NO_VARIABLES,
+            },
+            label: "a missing schema",
+            stderr_contains: Some("schema"),
+        },
+        InvalidCase {
+            invocation: Invocation {
+                arguments: &[
+                    "validate",
+                    "--document",
+                    "article.md",
+                    "--schema",
+                    "schema.json",
+                    "--config",
+                    "missing.toml",
+                ],
+                variables: NO_VARIABLES,
+            },
+            label: "a missing configuration file",
+            stderr_contains: Some("missing.toml"),
+        },
+        InvalidCase {
+            invocation: Invocation {
+                arguments: &[
+                    "validate",
+                    "--document",
+                    "article.md",
+                    "--schema",
+                    "schema.json",
+                ],
+                variables: &[("MDAST_CHECK_CMDS_VALIDATE_FAILFAST", "true")],
+            },
+            label: "a misspelt environment variable",
+            stderr_contains: Some("MDAST_CHECK_CMDS_VALIDATE_FAILFAST"),
+        },
+    ];
+    for case in &cases {
+        assert_run(
+            &case.invocation,
+            Expected {
+                label: case.label,
+                exit: 2,
+                stderr_contains: case.stderr_contains,
+            },
+        );
+    }
 }
 
-/// A misspelt environment variable exits 2 and names the variable.
-#[test]
-fn misspelt_environment_variable_exits_2() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run_with_env(
-        dir.path(),
-        &[
-            "validate",
-            "--document",
-            "article.md",
-            "--schema",
-            "schema.json",
-        ],
-        &[("MDAST_CHECK_CMDS_VALIDATE_FAILFAST", "true")],
-    )
-    .expect("the binary runs");
-    assert_eq!(code(&output), 2, "a misspelt variable exits 2");
-    assert!(
-        stderr(&output).contains("MDAST_CHECK_CMDS_VALIDATE_FAILFAST"),
-        "standard error must name the variable: {}",
-        stderr(&output)
-    );
-}
-
-/// A missing configuration file exits 2 and names the file.
-#[test]
-fn missing_config_file_exits_2() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(
-        dir.path(),
-        &[
-            "validate",
-            "--document",
-            "article.md",
-            "--schema",
-            "schema.json",
-            "--config",
-            "missing.toml",
-        ],
-    )
-    .expect("the binary runs");
-    assert_eq!(code(&output), 2, "a missing file exits 2");
-    assert!(
-        stderr(&output).contains("missing.toml"),
-        "standard error must name the file: {}",
-        stderr(&output)
-    );
+/// One failing invocation built from in-memory arguments and variables.
+struct InvalidCase<'a> {
+    /// The invocation to run.
+    invocation: Invocation<'a>,
+    /// A label for assertion messages.
+    label: &'a str,
+    /// A token the standard error must contain, if any.
+    stderr_contains: Option<&'a str>,
 }
 
 /// Ambient configuration is ignored: only `--config` reads a file.
@@ -230,8 +281,11 @@ fn ambient_configuration_is_ignored() {
         .expect("the XDG configuration directory creates");
     fs.write("config/mdast-check.toml", contents)
         .expect("the XDG configuration writes");
-    let output =
-        run(dir.path(), &["validate", "--document", "article.md"]).expect("the binary runs");
+    let implicit = Invocation {
+        arguments: &["validate", "--document", "article.md"],
+        variables: NO_VARIABLES,
+    };
+    let output = run(dir.path(), &implicit).expect("the binary runs");
     assert_eq!(code(&output), 2, "an ambient file is not read");
     assert!(
         stderr(&output).contains("schema"),
@@ -239,19 +293,19 @@ fn ambient_configuration_is_ignored() {
         stderr(&output)
     );
 
-    let explicit = run(
-        dir.path(),
-        &[
+    let explicit = Invocation {
+        arguments: &[
             "validate",
             "--document",
             "article.md",
             "--config",
             ".mdast-check.toml",
         ],
-    )
-    .expect("the binary runs");
+        variables: NO_VARIABLES,
+    };
+    let explicit_output = run(dir.path(), &explicit).expect("the binary runs");
     assert_eq!(
-        code(&explicit),
+        code(&explicit_output),
         5,
         "an explicit --config reaches the placeholder"
     );
@@ -264,17 +318,17 @@ fn ambient_configuration_is_ignored() {
 #[test]
 fn placeholder_pipeline_exits_5_until_1_3_2() {
     let dir = temp_dir().expect("a temporary directory is created");
-    let output = run(
-        dir.path(),
-        &[
+    let invocation = Invocation {
+        arguments: &[
             "validate",
             "--document",
             "article.md",
             "--schema",
             "schema.json",
         ],
-    )
-    .expect("the binary runs");
+        variables: NO_VARIABLES,
+    };
+    let output = run(dir.path(), &invocation).expect("the binary runs");
     assert_eq!(code(&output), 5, "the placeholder exits 5");
     assert!(
         stdout(&output).is_empty(),
@@ -287,52 +341,45 @@ fn placeholder_pipeline_exits_5_until_1_3_2() {
     );
 }
 
-/// `LANG=C` uses English help.
+/// Help follows the selected locale and falls back to English.
 #[test]
-fn lang_c_uses_english_help() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run_with_env(dir.path(), &["validate", "--help"], &[("LANG", "C")])
-        .expect("the binary runs");
-    assert_eq!(code(&output), 0, "help exits 0");
-    assert!(
-        stdout(&output).contains("Markdown document"),
-        "LANG=C must use English help: {}",
-        stdout(&output)
-    );
+fn help_follows_locale() {
+    let cases = [
+        LocaleCase {
+            locale: "C",
+            expected: "Markdown document",
+        },
+        LocaleCase {
+            locale: "ja_JP.UTF-8",
+            expected: "検証",
+        },
+        LocaleCase {
+            locale: "zz_ZZ.UTF-8",
+            expected: "Markdown document",
+        },
+    ];
+    for case in cases {
+        let dir = temp_dir().expect("a temporary directory is created");
+        let invocation = Invocation {
+            arguments: &["validate", "--help"],
+            variables: &[("LANG", case.locale)],
+        };
+        let output = run(dir.path(), &invocation).expect("the binary runs");
+        assert_eq!(code(&output), 0, "LANG={} help exits 0", case.locale);
+        assert!(
+            stdout(&output).contains(case.expected),
+            "LANG={} must render {:?}: {}",
+            case.locale,
+            case.expected,
+            stdout(&output)
+        );
+    }
 }
 
-/// `LANG=ja_JP.UTF-8` renders Japanese help.
-#[test]
-fn japanese_locale_renders_japanese_help() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run_with_env(
-        dir.path(),
-        &["validate", "--help"],
-        &[("LANG", "ja_JP.UTF-8")],
-    )
-    .expect("the binary runs");
-    assert_eq!(code(&output), 0, "help exits 0");
-    assert!(
-        stdout(&output).contains("検証"),
-        "LANG=ja_JP.UTF-8 must use Japanese help: {}",
-        stdout(&output)
-    );
-}
-
-/// An unknown locale falls back to English.
-#[test]
-fn unknown_locale_falls_back_to_english() {
-    let dir = temp_dir().expect("a temporary directory is created");
-    let output = run_with_env(
-        dir.path(),
-        &["validate", "--help"],
-        &[("LANG", "zz_ZZ.UTF-8")],
-    )
-    .expect("the binary runs");
-    assert_eq!(code(&output), 0, "help exits 0");
-    assert!(
-        stdout(&output).contains("Markdown document"),
-        "an unknown locale falls back to English: {}",
-        stdout(&output)
-    );
+/// One locale and the help text it must render.
+struct LocaleCase {
+    /// The `LANG` value to set.
+    locale: &'static str,
+    /// A substring the help must contain.
+    expected: &'static str,
 }

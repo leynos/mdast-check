@@ -28,6 +28,9 @@ use ortho_config::serde_json::{Map, Value};
 
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
+use crate::cli::values::{
+    ParsedValue, check_boolean, check_format, check_positive, check_schema, check_schema_format,
+};
 
 /// The exact, case-sensitive prefix that marks a configuration variable.
 pub(crate) const PREFIX: &str = "MDAST_CHECK_CMDS_VALIDATE_";
@@ -76,38 +79,36 @@ pub(crate) fn layer(scan: &dyn ScanEnvSource) -> Result<Value, InvocationError> 
 
 /// Checks one variable's value and returns its typed JSON form.
 fn checked_value(name: &str, key: &str, text: &str) -> Result<Value, InvocationError> {
-    let invalid = |message: MessageId| InvocationError::Value {
+    let checked = match key {
+        "schema" => to_json(check_schema(text), |value| Value::String(value.to_owned())),
+        "schema_format" => to_json(check_schema_format(text), |format| {
+            Value::String(format.as_str().to_owned())
+        }),
+        "format" => to_json(check_format(text), |format| {
+            Value::String(format.as_str().to_owned())
+        }),
+        "fail_fast" | "quiet" => to_json(check_boolean(text), Value::Bool),
+        "max_errors" => to_json(check_positive(text), |count| Value::from(count.get())),
+        other => {
+            return Err(InvocationError::EnvUnknownVariable {
+                variable: format!("{PREFIX}{other}"),
+            });
+        }
+    };
+    checked.map_err(|message| InvocationError::Value {
         key: name.to_owned(),
         value: text.to_owned(),
         message,
-    };
-    match key {
-        "schema" => match crate::cli::values::check_schema(text) {
-            crate::cli::values::ParsedValue::Ok(value) => Ok(Value::String(value.to_owned())),
-            crate::cli::values::ParsedValue::Invalid(message) => Err(invalid(message)),
-        },
-        "schema_format" => match crate::cli::values::check_schema_format(text) {
-            crate::cli::values::ParsedValue::Ok(format) => {
-                Ok(Value::String(format.as_str().to_owned()))
-            }
-            crate::cli::values::ParsedValue::Invalid(message) => Err(invalid(message)),
-        },
-        "format" => match crate::cli::values::check_format(text) {
-            crate::cli::values::ParsedValue::Ok(format) => {
-                Ok(Value::String(format.as_str().to_owned()))
-            }
-            crate::cli::values::ParsedValue::Invalid(message) => Err(invalid(message)),
-        },
-        "fail_fast" | "quiet" => match crate::cli::values::check_boolean(text) {
-            crate::cli::values::ParsedValue::Ok(flag) => Ok(Value::Bool(flag)),
-            crate::cli::values::ParsedValue::Invalid(message) => Err(invalid(message)),
-        },
-        "max_errors" => match crate::cli::values::check_positive(text) {
-            crate::cli::values::ParsedValue::Ok(count) => Ok(Value::from(count.get())),
-            crate::cli::values::ParsedValue::Invalid(message) => Err(invalid(message)),
-        },
-        other => Err(InvocationError::EnvUnknownVariable {
-            variable: format!("{PREFIX}{other}"),
-        }),
+    })
+}
+
+/// Converts a shared check outcome into JSON, keeping its rejection message.
+fn to_json<T>(
+    parsed: ParsedValue<T>,
+    convert: impl FnOnce(T) -> Value,
+) -> Result<Value, MessageId> {
+    match parsed {
+        ParsedValue::Ok(value) => Ok(convert(value)),
+        ParsedValue::Invalid(message) => Err(message),
     }
 }

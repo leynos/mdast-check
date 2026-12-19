@@ -227,106 +227,167 @@ fn missing_subcommand_exits_2() {
     assert_eq!(pipeline.calls(), 0, "the pipeline must not run");
 }
 
-/// Under the pseudo-locale every invocation error and the placeholder are
-/// catalogue-rendered, never left in English.
-#[test]
-fn pseudo_locale_errors_are_localized() {
+/// The pseudo-locale catalogues: English plus the generated `qaa` catalogue.
+pub(super) fn pseudo_catalogues() -> Catalogues {
     let english = include_str!("../../../locales/en/messages.ftl");
-    let catalogues = Catalogues::from_sources(vec![
+    Catalogues::from_sources(vec![
         (ortho_config::langid!("en"), english.to_owned()),
         (
             ortho_config::langid!("qaa"),
             crate::cli::l10n::pseudo::pseudo_locale_source(english),
         ),
     ])
-    .expect("the pseudo catalogue is valid");
+    .expect("the pseudo catalogue is valid")
+}
+
+/// One invocation and outcome checked under the pseudo-locale.
+#[derive(Clone, Copy)]
+struct LocalizedCase {
+    /// The argument vector to run.
+    argv: &'static [&'static str],
+    /// Whether the placeholder pipeline should be used.
+    uses_placeholder: bool,
+    /// The outcome the run must produce.
+    expected: RunOutcome,
+    /// A label for assertion messages.
+    label: &'static str,
+}
+
+/// The fixtures shared by every localized-error case.
+struct LocalizedContext<'a> {
+    /// Pipeline returning `Valid`.
+    valid: &'a RecordingPipeline,
+    /// Pipeline reporting the placeholder failure.
+    placeholder: &'a RecordingPipeline,
+    /// The pseudo-locale environment.
+    env: &'a MapEnv,
+    /// The catalogues including `qaa`.
+    catalogues: &'a Catalogues,
+}
+
+/// English fragments that must never reach pseudo-localized output.
+const ENGLISH_LEAK_TOKENS: [&str; 7] = [
+    "No schema given",
+    "must be",
+    "For more information",
+    "not implemented yet",
+    "Unexpected argument",
+    "a value is required",
+    "requires a value",
+];
+
+/// The cases exercised under the pseudo-locale.
+const LOCALIZED_CASES: [LocalizedCase; 6] = [
+    LocalizedCase {
+        argv: &["mdast-check", "validate", "--colour"],
+        uses_placeholder: false,
+        expected: RunOutcome::InvalidInvocation,
+        label: "unknown flag",
+    },
+    LocalizedCase {
+        argv: &["mdast-check", "validate", "--document"],
+        uses_placeholder: false,
+        expected: RunOutcome::InvalidInvocation,
+        label: "missing value",
+    },
+    LocalizedCase {
+        argv: &["mdast-check", "validate", "--document", "a.md"],
+        uses_placeholder: false,
+        expected: RunOutcome::InvalidInvocation,
+        label: "missing schema",
+    },
+    LocalizedCase {
+        argv: &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "-",
+        ],
+        uses_placeholder: false,
+        expected: RunOutcome::InvalidInvocation,
+        label: "schema dash",
+    },
+    LocalizedCase {
+        argv: &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+            "--max-errors",
+            "0",
+        ],
+        uses_placeholder: false,
+        expected: RunOutcome::InvalidInvocation,
+        label: "zero cap",
+    },
+    LocalizedCase {
+        argv: &[
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+        ],
+        uses_placeholder: true,
+        expected: RunOutcome::InternalFailure,
+        label: "placeholder",
+    },
+];
+
+/// Checks one pseudo-locale case for outcome, stream, and English leaks.
+fn assert_localized_case(case: &LocalizedCase, context: &LocalizedContext<'_>) {
+    let pipeline = if case.uses_placeholder {
+        context.placeholder
+    } else {
+        context.valid
+    };
+    let (outcome, stdout, stderr) = run_args(case.argv, pipeline, context.env, context.catalogues);
+    assert_eq!(
+        outcome, case.expected,
+        "{} must map to {:?}",
+        case.label, case.expected
+    );
+    assert!(
+        stdout.is_empty(),
+        "{} must write nothing to stdout",
+        case.label
+    );
+    assert!(
+        stderr.contains('⟦'),
+        "{} must render catalogue text, got {stderr:?}",
+        case.label
+    );
+    for token in ENGLISH_LEAK_TOKENS {
+        assert!(
+            !stderr.contains(token),
+            "{} must not leak English {token:?}, got {stderr:?}",
+            case.label
+        );
+    }
+}
+
+/// Under the pseudo-locale every invocation error and the placeholder are
+/// catalogue-rendered, never left in English.
+#[test]
+fn pseudo_locale_errors_are_localized() {
+    let catalogues = pseudo_catalogues();
     let env = MapEnv::new().with_var("LANG", "qaa");
     let valid = RecordingPipeline::new(Ok(Verdict::Valid));
     let placeholder = RecordingPipeline::new(Err(PipelineFailure::Internal(
         crate::app::pipeline::InternalFailureKind::ValidationUnavailable,
     )));
-    let cases: [(&[&str], &RecordingPipeline, RunOutcome, &str); 6] = [
-        (
-            &["mdast-check", "validate", "--colour"],
-            &valid,
-            RunOutcome::InvalidInvocation,
-            "unknown flag",
-        ),
-        (
-            &["mdast-check", "validate", "--document"],
-            &valid,
-            RunOutcome::InvalidInvocation,
-            "missing value",
-        ),
-        (
-            &["mdast-check", "validate", "--document", "a.md"],
-            &valid,
-            RunOutcome::InvalidInvocation,
-            "missing schema",
-        ),
-        (
-            &[
-                "mdast-check",
-                "validate",
-                "--document",
-                "a.md",
-                "--schema",
-                "-",
-            ],
-            &valid,
-            RunOutcome::InvalidInvocation,
-            "schema dash",
-        ),
-        (
-            &[
-                "mdast-check",
-                "validate",
-                "--document",
-                "a.md",
-                "--schema",
-                "s.json",
-                "--max-errors",
-                "0",
-            ],
-            &valid,
-            RunOutcome::InvalidInvocation,
-            "zero cap",
-        ),
-        (
-            &[
-                "mdast-check",
-                "validate",
-                "--document",
-                "a.md",
-                "--schema",
-                "s.json",
-            ],
-            &placeholder,
-            RunOutcome::InternalFailure,
-            "placeholder",
-        ),
-    ];
-    for (argv, pipeline, expected, label) in cases {
-        let (outcome, stdout, stderr) = run_args(argv, pipeline, &env, &catalogues);
-        assert_eq!(outcome, expected, "{label} must map to {expected:?}");
-        assert!(stdout.is_empty(), "{label} must write nothing to stdout");
-        assert!(
-            stderr.contains('⟦'),
-            "{label} must render catalogue text, got {stderr:?}"
-        );
-        for token in [
-            "No schema given",
-            "must be",
-            "For more information",
-            "not implemented yet",
-            "Unexpected argument",
-            "a value is required",
-            "requires a value",
-        ] {
-            assert!(
-                !stderr.contains(token),
-                "{label} must not leak English {token:?}, got {stderr:?}"
-            );
-        }
+    let context = LocalizedContext {
+        valid: &valid,
+        placeholder: &placeholder,
+        env: &env,
+        catalogues: &catalogues,
+    };
+    for case in &LOCALIZED_CASES {
+        assert_localized_case(case, &context);
     }
 }

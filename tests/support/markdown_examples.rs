@@ -65,49 +65,115 @@ pub struct Example {
 ///
 /// Returns the first [`ExampleError`] the document contains.
 pub fn load(markdown: &str) -> Result<Vec<Example>, ExampleError> {
-    let lines: Vec<&str> = markdown.lines().collect();
-    let mut examples: Vec<Example> = Vec::new();
-    let mut pending: Option<String> = None;
-    let mut index = 0;
-    while let Some(current) = lines.get(index) {
+    let mut loader = Loader::new(markdown);
+    loader.run()
+}
+
+/// The lines and extraction state for one document.
+struct Loader<'a> {
+    /// The source lines, split without terminators.
+    lines: Vec<&'a str>,
+    /// Examples found so far.
+    examples: Vec<Example>,
+    /// The identifier from the most recent marker, awaiting its fence.
+    pending: Option<String>,
+}
+
+impl<'a> Loader<'a> {
+    /// Splits `markdown` into the state used by one extraction pass.
+    fn new(markdown: &'a str) -> Self {
+        Self {
+            lines: markdown.lines().collect(),
+            examples: Vec::new(),
+            pending: None,
+        }
+    }
+
+    /// Walks the lines and returns the examples collected.
+    fn run(&mut self) -> Result<Vec<Example>, ExampleError> {
+        let mut index = 0;
+        while let Some(current) = self.lines.get(index).copied() {
+            index = self.advance(index, current)?;
+        }
+        Ok(std::mem::take(&mut self.examples))
+    }
+
+    /// Consumes one source line, returning the index of the next line to read.
+    fn advance(&mut self, index: usize, current: &'a str) -> Result<usize, ExampleError> {
         let line_number = index + 1;
         let line = current.trim();
         if let Some(identifier) = marker_identifier(line) {
             if identifier.is_empty() {
                 return Err(ExampleError::MissingIdentifier { line: line_number });
             }
-            pending = Some(identifier);
-            index += 1;
-            continue;
+            self.pending = Some(identifier);
+            return Ok(index + 1);
         }
         if let Some(language) = fence_language(line) {
-            let identifier = pending
-                .take()
-                .ok_or(ExampleError::Unmarked { line: line_number })?;
-            if !matches!(language.as_str(), "sh" | "toml" | "text") {
-                return Err(ExampleError::UnknownLanguage {
-                    line: line_number,
-                    language,
-                });
-            }
-            let (body, next) = fence_body(&lines, index + 1, line_number)?;
-            if examples
-                .iter()
-                .any(|example| example.identifier == identifier)
-            {
-                return Err(ExampleError::Duplicate { identifier });
-            }
-            examples.push(Example {
+            let (example, next) = self.read_example(index, language)?;
+            self.add_example(example)?;
+            return Ok(next);
+        }
+        Ok(index + 1)
+    }
+
+    /// Reads one fenced example whose opening fence is at `index`.
+    fn read_example(
+        &mut self,
+        index: usize,
+        language: String,
+    ) -> Result<(Example, usize), ExampleError> {
+        let line_number = index + 1;
+        let identifier = self
+            .pending
+            .take()
+            .ok_or(ExampleError::Unmarked { line: line_number })?;
+        if !matches!(language.as_str(), "sh" | "toml" | "text") {
+            return Err(ExampleError::UnknownLanguage {
+                line: line_number,
+                language,
+            });
+        }
+        let (body, next) = self.fence_body(index + 1, line_number)?;
+        Ok((
+            Example {
                 identifier,
                 language,
                 body,
-            });
-            index = next;
-            continue;
-        }
-        index += 1;
+            },
+            next,
+        ))
     }
-    Ok(examples)
+
+    /// Appends an example unless its identifier is already present.
+    fn add_example(&mut self, example: Example) -> Result<(), ExampleError> {
+        if self
+            .examples
+            .iter()
+            .any(|existing| existing.identifier == example.identifier)
+        {
+            return Err(ExampleError::Duplicate {
+                identifier: example.identifier,
+            });
+        }
+        self.examples.push(example);
+        Ok(())
+    }
+
+    /// Collects a fenced body until its closing fence.
+    fn fence_body(&self, start: usize, fence_line: usize) -> Result<(String, usize), ExampleError> {
+        let mut body = Vec::new();
+        let mut index = start;
+        while let Some(current) = self.lines.get(index).copied() {
+            let line = current.trim();
+            if line == "```" || line == "~~~" {
+                return Ok((body.join("\n"), index + 1));
+            }
+            body.push(current);
+            index += 1;
+        }
+        Err(ExampleError::Unterminated { line: fence_line })
+    }
 }
 
 /// Reads a marker line, returning its identifier.
@@ -126,25 +192,6 @@ fn fence_language(line: &str) -> Option<String> {
         .strip_prefix("```")
         .or_else(|| line.strip_prefix("~~~"))?;
     Some(rest.trim().to_owned())
-}
-
-/// Collects a fenced body until its closing fence.
-fn fence_body(
-    lines: &[&str],
-    start: usize,
-    fence_line: usize,
-) -> Result<(String, usize), ExampleError> {
-    let mut body = Vec::new();
-    let mut index = start;
-    while let Some(current) = lines.get(index) {
-        let line = current.trim();
-        if line == "```" || line == "~~~" {
-            return Ok((body.join("\n"), index + 1));
-        }
-        body.push(*current);
-        index += 1;
-    }
-    Err(ExampleError::Unterminated { line: fence_line })
 }
 
 #[cfg(test)]
@@ -167,9 +214,9 @@ mod tests {
         );
     }
 
-    /// A `~~~` fence is recognised.
+    /// A `~~~` fence is recognized.
     #[test]
-    fn recognises_tilde_fences() {
+    fn recognizes_tilde_fences() {
         let markdown = "<!-- tested-example: run -->\n~~~sh\nmdast-check --help\n~~~\n";
         let examples = load(markdown).expect("the document loads");
         assert_eq!(

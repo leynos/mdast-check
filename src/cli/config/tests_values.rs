@@ -6,73 +6,86 @@
 //! for values TOML can represent: TOML has no string spelling for booleans, so
 //! a non-boolean TOML value is a malformed-file error, not a value-check error.
 
+use camino::Utf8Path;
 use ortho_config::MapEnv;
 use rstest::rstest;
 
-use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
+use super::ConfigKey;
+use super::tests_fixtures::{parse_validate_args, resolve_in, temp_dir, write_config};
 use super::{Resolved, Sources, resolve};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 
-/// Returns the flag spelling for a configuration key.
-fn flag_name(key: &str) -> &'static str {
-    match key {
-        "schema" => "--schema",
-        "schema_format" => "--schema-format",
-        "format" => "--format",
-        "fail_fast" => "--fail-fast",
-        "max_errors" => "--max-errors",
-        "quiet" => "--quiet",
-        other => panic!("unknown key {other}"),
+/// One value and the error its rejection must report.
+#[derive(Clone, Copy)]
+struct ValueCase {
+    /// The key whose value is checked.
+    key: ConfigKey,
+    /// The spelling supplied by each source.
+    value: &'static str,
+    /// The expected error, or `None` when the value is accepted.
+    expected_error: Option<MessageId>,
+}
+
+/// The configuration source a value came from.
+#[derive(Clone, Copy)]
+enum Source {
+    /// Command-line flags.
+    Cli,
+    /// Environment variables.
+    Env,
+    /// A configuration file.
+    File,
+}
+
+impl Source {
+    /// A label naming this source and `key` in assertion messages.
+    fn label(self, key: ConfigKey) -> String {
+        let source = match self {
+            Self::Cli => "command line",
+            Self::Env => "environment",
+            Self::File => "file",
+        };
+        format!("{source} for {}", key.name())
     }
 }
 
-/// Returns the environment variable name for a configuration key.
-fn env_name(key: &str) -> String {
-    format!("MDAST_CHECK_CMDS_VALIDATE_{}", key.to_uppercase())
-}
-
 /// Renders one key and value as a TOML table body.
-fn toml_body(key: &str, value: &str) -> String {
+fn toml_body(key: ConfigKey, value: &str) -> String {
     match key {
-        "fail_fast" | "quiet" | "max_errors" => format!("{key} = {value}\n"),
-        _ => format!("{key} = \"{value}\"\n"),
+        ConfigKey::FailFast | ConfigKey::Quiet | ConfigKey::MaxErrors => {
+            format!("{} = {value}\n", key.name())
+        }
+        _ => format!("{} = \"{value}\"\n", key.name()),
     }
 }
 
 /// Returns the common arguments, supplying a schema when `key` is not schema.
-fn base_args(key: &str) -> Vec<String> {
+fn base_args(key: ConfigKey) -> Vec<String> {
     let mut argv = vec![
-        String::from("mdast-check"),
-        String::from("validate"),
-        String::from("--document"),
-        String::from("a.md"),
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
     ];
-    if key != "schema" {
+    if key != ConfigKey::Schema {
         argv.push(String::from("--schema=/abs/s.json"));
     }
     argv
 }
 
 /// Resolves one value supplied by the command line.
-fn via_cli(key: &str, value: &str) -> Result<Resolved, InvocationError> {
-    let mut argv = base_args(key);
-    argv.push(format!("{}={value}", flag_name(key)));
+fn via_cli(root: &Utf8Path, case: &ValueCase) -> Result<Resolved, InvocationError> {
+    let mut argv = base_args(case.key);
+    argv.push(format!("{}={}", case.key.flag(), case.value));
     let validate_args = parse_validate_args(argv);
-    let env = MapEnv::new();
-    resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
+    resolve_in(root, &validate_args)
 }
 
 /// Resolves one value supplied by the environment.
-fn via_env(key: &str, value: &str) -> Result<Resolved, InvocationError> {
-    let validate_args = parse_validate_args(base_args(key));
-    let env = MapEnv::new().with_var(env_name(key), value);
+fn via_env(case: &ValueCase) -> Result<Resolved, InvocationError> {
+    let validate_args = parse_validate_args(base_args(case.key));
+    let env = MapEnv::new().with_var(case.key.env_name(), case.value);
     resolve(
         &validate_args,
         &Sources {
@@ -83,30 +96,19 @@ fn via_env(key: &str, value: &str) -> Result<Resolved, InvocationError> {
 }
 
 /// Resolves one value supplied by a configuration file.
-fn via_file(key: &str, value: &str) -> Result<Resolved, InvocationError> {
-    let (_dir, root) = temp_dir();
-    let contents = format!("[cmds.validate]\n{}", toml_body(key, value));
-    let config = write_config(&root, "c.toml", &contents);
-    let mut argv = base_args(key);
+fn via_file(root: &Utf8Path, case: &ValueCase) -> Result<Resolved, InvocationError> {
+    let contents = format!("[cmds.validate]\n{}", toml_body(case.key, case.value));
+    let config = write_config(root, "c.toml", &contents);
+    let mut argv = base_args(case.key);
     argv.extend([String::from("--config"), config.to_string()]);
     let validate_args = parse_validate_args(argv);
-    let env = MapEnv::new().with_current_dir(&root);
-    resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
+    resolve_in(root, &validate_args)
 }
 
 /// Checks one source's result against the expected acceptance.
-fn assert_outcome(
-    label: &str,
-    result: &Result<Resolved, InvocationError>,
-    expected_error: Option<MessageId>,
-) {
-    match expected_error {
+fn assert_outcome(source: Source, case: &ValueCase, result: &Result<Resolved, InvocationError>) {
+    let label = source.label(case.key);
+    match case.expected_error {
         None => {
             assert!(
                 result.is_ok(),
@@ -129,50 +131,39 @@ fn assert_outcome(
 
 /// Every source accepts and rejects the same value with the same message.
 #[rstest]
-#[case::schema_valid("schema", "schema.json", None)]
-#[case::schema_empty("schema", "", Some(MessageId::ValueEmpty))]
-#[case::schema_dash("schema", "-", Some(MessageId::ValueSchemaDashReserved))]
-#[case::schema_format_valid("schema_format", "json", None)]
-#[case::schema_format_invalid("schema_format", "yaml", Some(MessageId::ValueInvalidSchemaFormat))]
-#[case::format_valid("format", "json", None)]
-#[case::format_invalid("format", "xml", Some(MessageId::ValueInvalidFormat))]
-#[case::fail_fast_valid("fail_fast", "true", None)]
-#[case::fail_fast_invalid("fail_fast", "1", Some(MessageId::ValueInvalidBoolean))]
-#[case::quiet_valid("quiet", "false", None)]
-#[case::quiet_invalid("quiet", "1", Some(MessageId::ValueInvalidBoolean))]
-#[case::max_errors_valid("max_errors", "3", None)]
-#[case::max_errors_zero("max_errors", "0", Some(MessageId::ValueNotPositive))]
-fn values_are_checked_uniformly(
-    #[case] key: &str,
-    #[case] value: &str,
-    #[case] expected_error: Option<MessageId>,
-) {
-    assert_outcome(
-        &format!("command line for {key}"),
-        &via_cli(key, value),
-        expected_error,
-    );
-    assert_outcome(
-        &format!("environment for {key}"),
-        &via_env(key, value),
-        expected_error,
-    );
+#[case::schema_valid(ValueCase { key: ConfigKey::Schema, value: "schema.json", expected_error: None })]
+#[case::schema_empty(ValueCase { key: ConfigKey::Schema, value: "", expected_error: Some(MessageId::ValueEmpty) })]
+#[case::schema_dash(ValueCase { key: ConfigKey::Schema, value: "-", expected_error: Some(MessageId::ValueSchemaDashReserved) })]
+#[case::schema_format_valid(ValueCase { key: ConfigKey::SchemaFormat, value: "json", expected_error: None })]
+#[case::schema_format_invalid(ValueCase { key: ConfigKey::SchemaFormat, value: "yaml", expected_error: Some(MessageId::ValueInvalidSchemaFormat) })]
+#[case::format_valid(ValueCase { key: ConfigKey::Format, value: "json", expected_error: None })]
+#[case::format_invalid(ValueCase { key: ConfigKey::Format, value: "xml", expected_error: Some(MessageId::ValueInvalidFormat) })]
+#[case::fail_fast_valid(ValueCase { key: ConfigKey::FailFast, value: "true", expected_error: None })]
+#[case::fail_fast_invalid(ValueCase { key: ConfigKey::FailFast, value: "1", expected_error: Some(MessageId::ValueInvalidBoolean) })]
+#[case::quiet_valid(ValueCase { key: ConfigKey::Quiet, value: "false", expected_error: None })]
+#[case::quiet_invalid(ValueCase { key: ConfigKey::Quiet, value: "1", expected_error: Some(MessageId::ValueInvalidBoolean) })]
+#[case::max_errors_valid(ValueCase { key: ConfigKey::MaxErrors, value: "3", expected_error: None })]
+#[case::max_errors_zero(ValueCase { key: ConfigKey::MaxErrors, value: "0", expected_error: Some(MessageId::ValueNotPositive) })]
+fn values_are_checked_uniformly(#[case] case: ValueCase) {
+    let (_dir, root) = temp_dir();
+    assert_outcome(Source::Cli, &case, &via_cli(&root, &case));
+    assert_outcome(Source::Env, &case, &via_env(&case));
     let file_representable = !matches!(
-        (key, expected_error),
-        ("fail_fast" | "quiet", Some(MessageId::ValueInvalidBoolean))
+        (case.key, case.expected_error),
+        (
+            ConfigKey::FailFast | ConfigKey::Quiet,
+            Some(MessageId::ValueInvalidBoolean)
+        )
     );
     if file_representable {
-        assert_outcome(
-            &format!("file for {key}"),
-            &via_file(key, value),
-            expected_error,
-        );
+        assert_outcome(Source::File, &case, &via_file(&root, &case));
     }
 }
 
 /// An empty `--document` value is rejected before the pipeline boundary.
 #[test]
 fn empty_document_is_rejected() {
+    let (_dir, root) = temp_dir();
     let validate_args = parse_validate_args(vec![
         String::from("mdast-check"),
         String::from("validate"),
@@ -180,15 +171,7 @@ fn empty_document_is_rejected() {
         String::new(),
         String::from("--schema=/abs/s.json"),
     ]);
-    let env = MapEnv::new();
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("an empty document is rejected");
+    let error = resolve_in(&root, &validate_args).expect_err("an empty document is rejected");
     let InvocationError::Value { key, message, .. } = &error else {
         panic!("expected a value error, got {error:?}");
     };

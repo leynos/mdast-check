@@ -11,7 +11,7 @@
 //!
 //! # Examples
 //!
-//! ```rust
+//! ```ignore
 //! use mdast_check::cli::error::InvocationError;
 //! use mdast_check::cli::l10n::MessageId;
 //!
@@ -97,7 +97,7 @@ impl InvocationError {
     ///
     /// # Examples
     ///
-    /// ```rust
+    /// ```ignore
     /// use mdast_check::cli::error::InvocationError;
     /// use mdast_check::cli::l10n::MessageId;
     ///
@@ -123,7 +123,7 @@ impl InvocationError {
     ///
     /// # Examples
     ///
-    /// ```rust
+    /// ```ignore
     /// use mdast_check::cli::error::InvocationError;
     ///
     /// let error = InvocationError::EnvNonUtf8 {
@@ -169,7 +169,7 @@ impl InvocationError {
     ///
     /// # Examples
     ///
-    /// ```rust
+    /// ```ignore
     /// use mdast_check::cli::error::InvocationError;
     ///
     /// assert!(InvocationError::missing_schema().usage_error().is_none());

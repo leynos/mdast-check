@@ -37,6 +37,7 @@ use serde::Deserialize;
 
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
+use crate::cli::values::{ParsedValue, check_format, check_schema, check_schema_format};
 
 /// One checked configuration-file layer, ready to push.
 pub(crate) struct FileLayer {
@@ -194,12 +195,68 @@ fn canonical_dir(path: &Utf8Path) -> Utf8PathBuf {
 #[must_use]
 pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: &Utf8Path) -> Map<String, Value> {
     if let Some(Value::String(schema)) = value.get_mut("schema")
-        && !schema.is_empty()
-        && !Utf8Path::new(schema).is_absolute()
+        && needs_rebase(schema)
     {
         *schema = dir.join(&*schema).into_string();
     }
     value
+}
+
+/// Returns whether a schema path is non-empty and relative.
+fn needs_rebase(schema: &str) -> bool {
+    !schema.is_empty() && !Utf8Path::new(schema).is_absolute()
+}
+
+/// Accumulates the checked `validate` table and reports errors with the file.
+struct CheckedTable<'a> {
+    /// The file the values came from.
+    path: &'a Utf8Path,
+    /// The checked values accumulated so far.
+    values: Map<String, Value>,
+}
+
+impl<'a> CheckedTable<'a> {
+    /// Creates an empty table for `path`.
+    fn new(path: &'a Utf8Path) -> Self {
+        Self {
+            path,
+            values: Map::new(),
+        }
+    }
+
+    /// Checks one optional raw string and inserts its normalized JSON value.
+    fn insert_string(
+        &mut self,
+        key: &'static str,
+        raw: Option<&str>,
+        check: impl FnOnce(&str) -> ParsedValue<Value>,
+    ) -> Result<(), InvocationError> {
+        let Some(text) = raw else {
+            return Ok(());
+        };
+        match check(text) {
+            ParsedValue::Ok(value) => {
+                self.values.insert(key.to_owned(), value);
+                Ok(())
+            }
+            ParsedValue::Invalid(message) => Err(value_error(self.path, key, text, message)),
+        }
+    }
+
+    /// Inserts a value when it is present.
+    fn insert_value(&mut self, key: &'static str, value: Option<Value>) {
+        if let Some(checked) = value {
+            self.values.insert(key.to_owned(), checked);
+        }
+    }
+}
+
+/// Converts a checked value into its JSON representation.
+fn into_json<T>(parsed: ParsedValue<T>, convert: impl FnOnce(T) -> Value) -> ParsedValue<Value> {
+    match parsed {
+        ParsedValue::Ok(value) => ParsedValue::Ok(convert(value)),
+        ParsedValue::Invalid(message) => ParsedValue::Invalid(message),
+    }
 }
 
 /// Applies the shared value checks to a file's table.
@@ -216,84 +273,24 @@ fn check_values(
             message: MessageId::ConfigFileMalformed,
             detail: Some(error.to_string()),
         })?;
-    let mut checked = Map::new();
-    check_schema(&parsed, path, &mut checked)?;
-    check_schema_format(&parsed, path, &mut checked)?;
-    check_format(&parsed, path, &mut checked)?;
-    check_max_errors(&parsed, path, &mut checked)?;
-    if let Some(fail_fast) = parsed.fail_fast {
-        checked.insert("fail_fast".to_owned(), Value::Bool(fail_fast));
-    }
-    if let Some(quiet) = parsed.quiet {
-        checked.insert("quiet".to_owned(), Value::Bool(quiet));
-    }
-    Ok(checked)
-}
-
-/// Checks and inserts `schema`.
-fn check_schema(
-    parsed: &StrictValidate,
-    path: &Utf8Path,
-    checked: &mut Map<String, Value>,
-) -> Result<(), InvocationError> {
-    let Some(schema) = parsed.schema.as_deref() else {
-        return Ok(());
-    };
-    match crate::cli::values::check_schema(schema) {
-        crate::cli::values::ParsedValue::Ok(value) => {
-            checked.insert("schema".to_owned(), Value::String(value.to_owned()));
-            Ok(())
-        }
-        crate::cli::values::ParsedValue::Invalid(message) => {
-            Err(value_error(path, "schema", schema, message))
-        }
-    }
-}
-
-/// Checks and inserts `schema_format`.
-fn check_schema_format(
-    parsed: &StrictValidate,
-    path: &Utf8Path,
-    checked: &mut Map<String, Value>,
-) -> Result<(), InvocationError> {
-    let Some(format) = parsed.schema_format.as_deref() else {
-        return Ok(());
-    };
-    match crate::cli::values::check_schema_format(format) {
-        crate::cli::values::ParsedValue::Ok(parsed_format) => {
-            checked.insert(
-                "schema_format".to_owned(),
-                Value::String(parsed_format.as_str().to_owned()),
-            );
-            Ok(())
-        }
-        crate::cli::values::ParsedValue::Invalid(message) => {
-            Err(value_error(path, "schema_format", format, message))
-        }
-    }
-}
-
-/// Checks and inserts `format`.
-fn check_format(
-    parsed: &StrictValidate,
-    path: &Utf8Path,
-    checked: &mut Map<String, Value>,
-) -> Result<(), InvocationError> {
-    let Some(format) = parsed.format.as_deref() else {
-        return Ok(());
-    };
-    match crate::cli::values::check_format(format) {
-        crate::cli::values::ParsedValue::Ok(parsed_format) => {
-            checked.insert(
-                "format".to_owned(),
-                Value::String(parsed_format.as_str().to_owned()),
-            );
-            Ok(())
-        }
-        crate::cli::values::ParsedValue::Invalid(message) => {
-            Err(value_error(path, "format", format, message))
-        }
-    }
+    let mut checked = CheckedTable::new(path);
+    checked.insert_string("schema", parsed.schema.as_deref(), |raw| {
+        into_json(check_schema(raw), |value| Value::String(value.to_owned()))
+    })?;
+    checked.insert_string("schema_format", parsed.schema_format.as_deref(), |raw| {
+        into_json(check_schema_format(raw), |value| {
+            Value::String(value.as_str().to_owned())
+        })
+    })?;
+    checked.insert_string("format", parsed.format.as_deref(), |raw| {
+        into_json(check_format(raw), |value| {
+            Value::String(value.as_str().to_owned())
+        })
+    })?;
+    check_max_errors(&parsed, path, &mut checked.values)?;
+    checked.insert_value("fail_fast", parsed.fail_fast.map(Value::Bool));
+    checked.insert_value("quiet", parsed.quiet.map(Value::Bool));
+    Ok(checked.values)
 }
 
 /// Checks and inserts `max_errors`, requiring a positive integer.

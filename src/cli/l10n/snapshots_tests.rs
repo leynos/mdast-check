@@ -6,6 +6,7 @@
 //! reviewable snapshot diff rather than passing silently.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use ortho_config::langid;
 
@@ -108,16 +109,18 @@ fn clap_error_messages_are_stable() {
             .clone()
             .try_get_matches_from(argv.iter().copied())
             .expect_err("the seed arguments are rejected");
-        let localized = ortho_config::localize_clap_error_with_command(
+        let clap_error = ortho_config::localize_clap_error_with_command(
             error,
             localizer.as_ref(),
             Some(&command),
         );
-        let message = crate::cli::run::usage_error_message(&localized, localizer.as_ref());
-        rendered.push_str(&format!(
+        let message = crate::cli::run::usage_error_message(&clap_error, localizer.as_ref());
+        write!(
+            rendered,
             "{label}:\nerror: {message}\n{}\n",
             render(localizer.as_ref(), MessageId::TryHelp)
-        ));
+        )
+        .expect("writing to a String cannot fail");
     }
     insta::assert_snapshot!(rendered);
 }

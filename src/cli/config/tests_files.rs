@@ -36,49 +36,44 @@ fn resolve_config(
     )
 }
 
-/// A child file overrides a key its parent sets.
-#[test]
-fn child_file_overrides_parent_format() {
-    let (_dir, root) = temp_dir();
+/// Writes a parent and child file chain and resolves the child.
+fn resolve_child_chain(root: &Utf8Path, child_contents: &str) -> Result<Resolved, InvocationError> {
     write_config(
-        &root,
+        root,
         "parent.toml",
         "[cmds.validate]\nschema = \"/abs/s.json\"\nformat = \"json\"\n",
     );
-    let child = write_config(
-        &root,
-        "child.toml",
-        "extends = \"parent.toml\"\n[cmds.validate]\nformat = \"human\"\n",
-    );
-    let resolved = resolve_config(&root, &child, &[]).expect("the chain resolves");
-    assert_eq!(
-        resolved.report.format,
-        OutputFormat::Human,
-        "the child must override the parent's format"
-    );
+    let child = write_config(root, "child.toml", child_contents);
+    resolve_config(root, &child, &[])
 }
 
-/// A child file inherits a key it does not set from its parent.
-#[test]
-fn child_without_key_inherits_parent_format() {
+/// A child file overrides a key its parent sets and inherits the others.
+#[rstest]
+#[case::child_overrides(
+    "extends = \"parent.toml\"\n[cmds.validate]\nformat = \"human\"\n",
+    OutputFormat::Human,
+    false
+)]
+#[case::child_inherits(
+    "extends = \"parent.toml\"\n[cmds.validate]\nquiet = true\n",
+    OutputFormat::Json,
+    true
+)]
+fn child_chain_overrides_or_inherits_parent(
+    #[case] child: &str,
+    #[case] expected_format: OutputFormat,
+    #[case] expected_quiet: bool,
+) {
     let (_dir, root) = temp_dir();
-    write_config(
-        &root,
-        "parent.toml",
-        "[cmds.validate]\nschema = \"/abs/s.json\"\nformat = \"json\"\n",
-    );
-    let child = write_config(
-        &root,
-        "child.toml",
-        "extends = \"parent.toml\"\n[cmds.validate]\nquiet = true\n",
-    );
-    let resolved = resolve_config(&root, &child, &[]).expect("the chain resolves");
+    let resolved = resolve_child_chain(&root, child).expect("the chain resolves");
     assert_eq!(
-        resolved.report.format,
-        OutputFormat::Json,
-        "the child must inherit the parent's format"
+        resolved.report.format, expected_format,
+        "child {child:?} must resolve format to {expected_format:?}"
     );
-    assert!(resolved.report.quiet, "the child's quiet must apply");
+    assert_eq!(
+        resolved.report.quiet, expected_quiet,
+        "child {child:?} must resolve quiet to {expected_quiet}"
+    );
 }
 
 /// An unknown key in a parent file names that parent.

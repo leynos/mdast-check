@@ -58,18 +58,60 @@ use crate::cli::values::{
     check_schema_format,
 };
 
-/// The configuration keys, in the order this module checks them.
+/// A configuration key, with its spellings across the three sources.
 ///
 /// Test-only: it drives the presence and precedence enumerations.
 #[cfg(test)]
-pub(crate) const KEYS: [&str; 6] = [
-    "schema",
-    "schema_format",
-    "format",
-    "fail_fast",
-    "max_errors",
-    "quiet",
-];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConfigKey {
+    /// `schema`.
+    Schema,
+    /// `schema_format`.
+    SchemaFormat,
+    /// `format`.
+    Format,
+    /// `fail_fast`.
+    FailFast,
+    /// `max_errors`.
+    MaxErrors,
+    /// `quiet`.
+    Quiet,
+}
+
+#[cfg(test)]
+impl ConfigKey {
+    /// Every key, in the order the module checks them.
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Schema,
+        Self::SchemaFormat,
+        Self::Format,
+        Self::FailFast,
+        Self::MaxErrors,
+        Self::Quiet,
+    ];
+
+    /// The configuration file and environment key name.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Schema => "schema",
+            Self::SchemaFormat => "schema_format",
+            Self::Format => "format",
+            Self::FailFast => "fail_fast",
+            Self::MaxErrors => "max_errors",
+            Self::Quiet => "quiet",
+        }
+    }
+
+    /// The command-line flag spelling.
+    pub(crate) fn flag(self) -> String {
+        format!("--{}", self.name().replace('_', "-"))
+    }
+
+    /// The environment variable name for this key.
+    pub(crate) fn env_name(self) -> String {
+        format!("MDAST_CHECK_CMDS_VALIDATE_{}", self.name().to_uppercase())
+    }
+}
 
 /// The configuration struct `ortho_config` merges into.
 ///
@@ -258,7 +300,7 @@ impl Resolved {
         document: Option<&str>,
     ) -> Result<Self, InvocationError> {
         let document_arg = document.ok_or_else(InvocationError::missing_document)?;
-        let document = match check_non_empty(document_arg) {
+        let document_path = match check_non_empty(document_arg) {
             ParsedValue::Ok(value) => value,
             ParsedValue::Invalid(message) => {
                 return Err(InvocationError::Value {
@@ -270,7 +312,7 @@ impl Resolved {
         };
         let schema = merged.schema.ok_or_else(InvocationError::missing_schema)?;
         let input = ValidationInput {
-            document: DocumentSource::from_argument(document),
+            document: DocumentSource::from_argument(document_path),
             schema: Utf8PathBuf::from(schema),
             schema_format: merged
                 .schema_format

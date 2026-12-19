@@ -147,7 +147,7 @@ impl Catalogues {
     ///
     /// let catalogues = Catalogues::shipped();
     /// let mut languages: Vec<&str> =
-    ///     catalogues.sources().map(|(language, _)| language.as_str()).collect();
+    ///     catalogues.sources().map(|(language, _)| language).collect();
     /// languages.sort_unstable();
     /// assert_eq!(languages, ["en", "ja"]);
     /// ```

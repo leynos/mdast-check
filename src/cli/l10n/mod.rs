@@ -25,7 +25,7 @@
 //!
 //! assert_eq!(MessageId::ValidationUnavailable.as_str(), "mdast-check-msg-validation-unavailable");
 //! let catalogues = Catalogues::shipped();
-//! assert!(catalogues.languages().any(|language| language.language.as_str() == "en"));
+//! assert!(catalogues.languages().any(|language| language == "en"));
 //! ```
 
 pub(crate) mod catalogue;

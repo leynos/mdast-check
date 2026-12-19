@@ -11,7 +11,7 @@
 //! 2. parse the arguments, handling help and version;
 //! 3. resolve and check the configuration layers;
 //! 4. call the pipeline once;
-//! 5. report through [`report`].
+//! 5. report the outcome through the single reporting function.
 //!
 //! Help and version go to standard output and exit `0`; every diagnostic goes
 //! to standard error. A failed write to standard output while printing help or

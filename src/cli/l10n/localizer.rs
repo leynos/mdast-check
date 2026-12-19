@@ -12,7 +12,7 @@
 //!
 //! let catalogues = Catalogues::shipped();
 //! let localizer = build_localizer(&ortho_config::langid!("en"), &catalogues);
-//! let text = render(&localizer, MessageId::MissingSchema);
+//! let text = render(localizer.as_ref(), MessageId::MissingSchema);
 //! assert!(text.contains("schema"));
 //! ```
 
@@ -101,7 +101,7 @@ fn consumer_bundle(
 /// let catalogues = Catalogues::shipped();
 /// let localizer = build_localizer(&ortho_config::langid!("en"), &catalogues);
 /// assert_eq!(
-///     render(&localizer, MessageId::ValidationUnavailable),
+///     render(localizer.as_ref(), MessageId::ValidationUnavailable),
 ///     "Document validation is not implemented yet.",
 /// );
 /// ```
@@ -123,7 +123,7 @@ pub fn render(localizer: &dyn Localizer, message: MessageId) -> String {
 /// let catalogues = Catalogues::shipped();
 /// let localizer = build_localizer(&ortho_config::langid!("en"), &catalogues);
 /// let text = render_with(
-///     &localizer,
+///     localizer.as_ref(),
 ///     MessageId::EnvUnknownVariable,
 ///     &[("variable", "MDAST_CHECK_CMDS_VALIDATE_FAILFAST")],
 /// );

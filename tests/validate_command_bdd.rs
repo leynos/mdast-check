@@ -7,6 +7,8 @@
 //! return `Result` and use `?` rather than panicking.
 
 use std::cell::RefCell;
+use std::convert::Infallible;
+use std::str::FromStr;
 
 use cap_std::ambient_authority;
 use cap_std::fs_utf8::Dir;
@@ -28,6 +30,25 @@ use pseudo_locale::pseudo_locale_source;
 
 /// The error type a step reports.
 type StepError = Box<dyn std::error::Error>;
+
+/// A Gherkin step argument with its surrounding quotes removed.
+#[derive(Debug)]
+struct Quoted(String);
+
+impl FromStr for Quoted {
+    type Err = Infallible;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        Ok(Self(unquote(raw).to_owned()))
+    }
+}
+
+impl Quoted {
+    /// Consumes the value and returns the unquoted argument text.
+    fn into_inner(self) -> String {
+        self.0
+    }
+}
 
 /// The world one scenario accumulates state in.
 #[derive(Default)]
@@ -171,36 +192,43 @@ fn execute(world: &mut World, arguments: &str) -> Result<(), StepError> {
 }
 
 #[given("a validation pipeline that reports {outcome}")]
-fn pipeline_reports(world: &mut World, outcome: String) -> Result<(), StepError> {
-    world.result = Some(result_for(unquote(&outcome))?);
+fn pipeline_reports(world: &mut World, outcome: Quoted) -> Result<(), StepError> {
+    let outcome_text = outcome.into_inner();
+    world.result = Some(result_for(&outcome_text)?);
     Ok(())
 }
 
 #[given("a configuration file {path} with schema {schema}")]
-fn configuration_file_with_schema(world: &mut World, path: String, schema: String) {
-    let path = unquote(&path).to_owned();
-    let schema = unquote(&schema);
-    world.config_file = Some((path, format!("[cmds.validate]\nschema = \"{schema}\"\n")));
+fn configuration_file_with_schema(world: &mut World, path: Quoted, schema: Quoted) {
+    let path_text = path.into_inner();
+    let schema_text = schema.into_inner();
+    world.config_file = Some((
+        path_text,
+        format!("[cmds.validate]\nschema = \"{schema_text}\"\n"),
+    ));
 }
 
 #[given("a configuration file {path} with format {format}")]
-fn configuration_file_with_format(world: &mut World, path: String, format: String) {
-    let path = unquote(&path).to_owned();
-    let format = unquote(&format);
-    world.config_file = Some((path, format!("[cmds.validate]\nformat = \"{format}\"\n")));
+fn configuration_file_with_format(world: &mut World, path: Quoted, format: Quoted) {
+    let path_text = path.into_inner();
+    let format_text = format.into_inner();
+    world.config_file = Some((
+        path_text,
+        format!("[cmds.validate]\nformat = \"{format_text}\"\n"),
+    ));
 }
 
 #[given("a configuration file {path} with fail_fast {value}")]
-fn configuration_file_with_fail_fast(world: &mut World, path: String, value: bool) {
-    let path = unquote(&path).to_owned();
-    world.config_file = Some((path, format!("[cmds.validate]\nfail_fast = {value}\n")));
+fn configuration_file_with_fail_fast(world: &mut World, path: Quoted, value: bool) {
+    let path_text = path.into_inner();
+    world.config_file = Some((path_text, format!("[cmds.validate]\nfail_fast = {value}\n")));
 }
 
 #[given("the environment variable {name} is {value}")]
-fn environment_variable(world: &mut World, name: String, value: String) {
+fn environment_variable(world: &mut World, name: Quoted, value: Quoted) {
     world
         .variables
-        .push((unquote(&name).to_owned(), unquote(&value).to_owned()));
+        .push((name.into_inner(), value.into_inner()));
 }
 
 #[given("the pseudo-locale catalogue is installed")]
@@ -217,8 +245,9 @@ fn unquote(arguments: &str) -> &str {
 }
 
 #[when("the user runs {arguments}")]
-fn user_runs(world: &mut World, arguments: String) -> Result<(), StepError> {
-    execute(world, unquote(&arguments))
+fn user_runs(world: &mut World, arguments: Quoted) -> Result<(), StepError> {
+    let arguments_text = arguments.into_inner();
+    execute(world, &arguments_text)
 }
 
 #[then("the exit code is {code}")]
@@ -255,14 +284,14 @@ fn document_from_stdin(world: &World) -> Result<(), StepError> {
 }
 
 #[then("the pipeline received a schema path ending in {suffix}")]
-fn schema_ends_with(world: &World, suffix: String) -> Result<(), StepError> {
-    let suffix = unquote(&suffix);
+fn schema_ends_with(world: &World, suffix: Quoted) -> Result<(), StepError> {
+    let suffix_text = suffix.into_inner();
     let schema = world
         .schema
         .as_deref()
         .ok_or("the pipeline received no schema")?;
-    if !schema.ends_with(suffix) {
-        return Err(format!("the schema {schema:?} must end with {suffix:?}").into());
+    if !schema.ends_with(&suffix_text) {
+        return Err(format!("the schema {schema:?} must end with {suffix_text:?}").into());
     }
     Ok(())
 }
@@ -324,9 +353,9 @@ fn stderr_localized(world: &World) -> Result<(), StepError> {
 }
 
 #[then("standard output contains the English help for {flag}")]
-fn stdout_english_help(world: &World, flag: String) -> Result<(), StepError> {
-    let expected = flag.trim_matches('"');
-    if !world.stdout.contains(expected) {
+fn stdout_english_help(world: &World, flag: Quoted) -> Result<(), StepError> {
+    let expected = flag.into_inner();
+    if !world.stdout.contains(expected.as_str()) {
         return Err(format!("standard output must contain the English help for {expected}").into());
     }
     Ok(())

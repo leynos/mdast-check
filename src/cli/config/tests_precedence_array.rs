@@ -8,6 +8,7 @@
 //! `8^6 = 262,144` class vectors when asked.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use ortho_config::MapEnv;
 use ortho_config::declarative::MergeComposer;
@@ -126,31 +127,22 @@ fn layer_value(key: &str, class: KeyClass, layer: usize) -> Option<String> {
     let rank = (0..layer).filter(|&lower| class.has(lower)).count();
     let value = match key {
         "schema" => format!("/abs/schema{}.json", layer + 1),
-        "schema_format" => {
-            if rank == 1 {
-                String::from("markdoc")
-            } else {
-                String::from("json")
-            }
-        }
-        "format" => {
-            if rank == 1 {
-                String::from("human")
-            } else {
-                String::from("json")
-            }
-        }
-        "fail_fast" | "quiet" => {
-            if rank == 1 {
-                String::from("false")
-            } else {
-                String::from("true")
-            }
-        }
+        "schema_format" => alternate("markdoc", "json", rank),
+        "format" => alternate("human", "json", rank),
+        "fail_fast" | "quiet" => alternate("false", "true", rank),
         "max_errors" => (layer + 1).to_string(),
         other => panic!("unknown key {other}"),
     };
     Some(value)
+}
+
+/// Returns `first` for the first present layer and `second` after that.
+fn alternate(first: &str, second: &str, rank: usize) -> String {
+    if rank == 1 {
+        first.to_owned()
+    } else {
+        second.to_owned()
+    }
 }
 
 /// The value the highest present layer contributes for a key.
@@ -191,57 +183,96 @@ fn flag_name(key: &str) -> &'static str {
     }
 }
 
-/// Checks one row against the oracle using the real layers and merge.
-fn check_row(row: &Row) {
-    let mut composer = MergeComposer::new();
-    composer.push_defaults(defaults_layer());
-    let mut toml = String::from("[cmds.validate]\n");
-    let mut env = MapEnv::new();
-    let mut argv = vec![
-        String::from("mdast-check"),
-        String::from("validate"),
-        String::from("--document"),
-        String::from("a.md"),
-    ];
-    for (key, class) in KEYS.iter().zip(row.iter()) {
-        if let Some(value) = layer_value(key, *class, 0) {
-            toml.push_str(&format!("{key} = {}\n", toml_literal(key, &value)));
+/// The mutable inputs for one row's file, environment, and command-line layers.
+struct RowInputs {
+    /// The TOML body for the file layer.
+    toml: String,
+    /// The environment layer.
+    env: MapEnv,
+    /// The argument vector for the command line.
+    argv: Vec<String>,
+}
+
+impl RowInputs {
+    /// Creates the fixed prefix and empty layer inputs.
+    fn new() -> Self {
+        Self {
+            toml: String::from("[cmds.validate]\n"),
+            env: MapEnv::new(),
+            argv: vec![
+                String::from("mdast-check"),
+                String::from("validate"),
+                String::from("--document"),
+                String::from("a.md"),
+            ],
         }
-        if let Some(value) = layer_value(key, *class, 1) {
-            env.insert(
+    }
+
+    /// Adds one key's value to each layer that defines it.
+    fn add_key(&mut self, key: &str, class: KeyClass) {
+        if let Some(value) = layer_value(key, class, 0) {
+            writeln!(self.toml, "{key} = {}", toml_literal(key, &value))
+                .expect("writing to a String cannot fail");
+        }
+        if let Some(value) = layer_value(key, class, 1) {
+            self.env.insert(
                 format!("MDAST_CHECK_CMDS_VALIDATE_{}", key.to_uppercase()),
                 value,
             );
         }
-        if let Some(value) = layer_value(key, *class, 2) {
-            argv.push(format!("{}={value}", flag_name(key)));
+        if let Some(value) = layer_value(key, class, 2) {
+            self.argv.push(format!("{}={value}", flag_name(key)));
         }
     }
+}
+
+/// Returns the merged value of one key as text, or `None` when absent.
+fn actual_value(merged: &ValidateConfig, key: &str) -> Option<String> {
+    match key {
+        "schema" => merged.schema.clone(),
+        "schema_format" => merged.schema_format.clone(),
+        "format" => merged.format.clone(),
+        "fail_fast" => merged.fail_fast.map(|flag| flag.to_string()),
+        "max_errors" => merged.max_errors.map(|count| count.to_string()),
+        "quiet" => merged.quiet.map(|flag| flag.to_string()),
+        other => panic!("unknown key {other}"),
+    }
+}
+
+/// Checks one row against the oracle using the real layers and merge.
+fn check_row(row: &Row) {
+    let mut inputs = RowInputs::new();
+    for (key, class) in KEYS.iter().zip(row.iter()) {
+        inputs.add_key(key, *class);
+    }
+    let mut composer = MergeComposer::new();
+    composer.push_defaults(defaults_layer());
     let file_value: ortho_config::serde_json::Value =
-        ortho_config::toml::from_str(&toml).expect("the in-memory TOML parses");
+        ortho_config::toml::from_str(&inputs.toml).expect("the in-memory TOML parses");
     let layer = super::file::check_file(file_value, camino::Utf8PathBuf::from("c.toml"))
         .expect("the file layer passes the real check");
     composer.push_file(layer.value, Some(layer.path));
-    composer.push_environment(super::env::layer(&env).expect("the environment layer builds"));
-    let validate_args = parse_validate_args(argv);
+    composer
+        .push_environment(super::env::layer(&inputs.env).expect("the environment layer builds"));
+    let validate_args = parse_validate_args(inputs.argv);
     composer.push_cli(super::cli_layer(&validate_args).expect("the command-line layer builds"));
 
     let merged = ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
     for (key, class) in KEYS.iter().zip(row.iter()) {
         let expected = expected_value(key, *class).or_else(|| default_value(key));
-        let actual = match *key {
-            "schema" => merged.schema.clone(),
-            "schema_format" => merged.schema_format.clone(),
-            "format" => merged.format.clone(),
-            "fail_fast" => merged.fail_fast.map(|flag| flag.to_string()),
-            "max_errors" => merged.max_errors.map(|count| count.to_string()),
-            "quiet" => merged.quiet.map(|flag| flag.to_string()),
-            other => panic!("unknown key {other}"),
-        };
+        let actual = actual_value(&merged, key);
         assert_eq!(
             actual, expected,
             "key {key} in row {row:?} must resolve to {expected:?}"
         );
+    }
+}
+
+/// Records the ordered class pair of `first` and `second` for one array row.
+fn record_pair(pairs: &mut BTreeSet<(u8, u8)>, row: &Row, first: usize, second: usize) {
+    let class_at = |index: usize| row.get(index).map(|class| class.number());
+    if let (Some(first_class), Some(second_class)) = (class_at(first), class_at(second)) {
+        pairs.insert((first_class, second_class));
     }
 }
 
@@ -254,12 +285,7 @@ fn precedence_matches_oracle() {
         for (second, second_key) in KEYS.iter().enumerate().skip(first + 1) {
             let mut pairs = BTreeSet::new();
             for row in &rows {
-                let mut classes = row.iter().enumerate().filter_map(|(index, class)| {
-                    (index == first || index == second).then(|| class.number())
-                });
-                if let (Some(a), Some(b)) = (classes.next(), classes.next()) {
-                    pairs.insert((a, b));
-                }
+                record_pair(&mut pairs, row, first, second);
             }
             assert_eq!(
                 pairs.len(),

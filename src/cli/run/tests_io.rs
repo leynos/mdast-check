@@ -9,6 +9,7 @@
 use std::io::{self, Write};
 
 use ortho_config::MapEnv;
+use rstest::rstest;
 
 use super::{RunContext, Streams, run};
 use crate::cli::l10n::Catalogues;
@@ -67,34 +68,19 @@ fn run_with_streams(argv: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
     run(argv.iter().copied(), &mut context)
 }
 
-/// A failed write while printing help is an internal failure.
-#[test]
-fn failed_help_write_yields_internal_failure() {
+/// A failed write while printing help or version is an internal failure.
+#[rstest]
+#[case::help(&["mdast-check", "--help"], "help")]
+#[case::version(&["mdast-check", "--version"], "version")]
+fn failed_display_write_yields_internal_failure(#[case] argv: &[&str], #[case] label: &str) {
     let mut stderr = Vec::new();
-    let outcome = run_with_streams(&["mdast-check", "--help"], &mut FailingWriter, &mut stderr);
+    let outcome = run_with_streams(argv, &mut FailingWriter, &mut stderr);
     assert_eq!(
         outcome,
         RunOutcome::InternalFailure,
-        "a failed help write must yield exit 5"
+        "a failed {label} write must yield exit 5"
     );
-    assert!(stderr.is_empty(), "help must not report on stderr");
-}
-
-/// A failed write while printing version is an internal failure.
-#[test]
-fn failed_version_write_yields_internal_failure() {
-    let mut stderr = Vec::new();
-    let outcome = run_with_streams(
-        &["mdast-check", "--version"],
-        &mut FailingWriter,
-        &mut stderr,
-    );
-    assert_eq!(
-        outcome,
-        RunOutcome::InternalFailure,
-        "a failed version write must yield exit 5"
-    );
-    assert!(stderr.is_empty(), "version must not report on stderr");
+    assert!(stderr.is_empty(), "{label} must not report on stderr");
 }
 
 /// A failed flush while printing help is an internal failure.

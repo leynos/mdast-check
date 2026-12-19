@@ -13,35 +13,110 @@ use ortho_config::MapEnv;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use super::tests::{RecordingPipeline, run_args};
+use super::tests::{RecordingPipeline, pseudo_catalogues, run_args};
 use super::{RunContext, Streams, run};
 use crate::cli::args::Cli;
 use crate::cli::l10n::Catalogues;
 use crate::outcome::RunOutcome;
 
-/// Builds catalogues that carry English and the generated pseudo-locale.
-fn shipped_with_pseudo() -> Catalogues {
-    let english = include_str!("../../../locales/en/messages.ftl");
-    Catalogues::from_sources(vec![
-        (ortho_config::langid!("en"), english.to_owned()),
-        (
-            ortho_config::langid!("qaa"),
-            crate::cli::l10n::pseudo::pseudo_locale_source(english),
-        ),
-    ])
-    .expect("the pseudo catalogue is valid")
+/// The two locales compared by the property.
+struct LocaleComparison<'a> {
+    /// Catalogue set for the English run.
+    shipped: &'a Catalogues,
+    /// Environment selecting English.
+    english_env: &'a MapEnv,
+    /// Catalogue set including the pseudo-locale.
+    pseudo: &'a Catalogues,
+    /// Environment selecting the pseudo-locale.
+    pseudo_env: &'a MapEnv,
+}
+
+/// Counts how often the property reached or rejected the pipeline and which
+/// `clap` error kinds it observed.
+#[derive(Default)]
+struct Counters {
+    /// Runs that called the pipeline once.
+    pipeline_called: Cell<usize>,
+    /// Runs that rejected the arguments before the pipeline.
+    pipeline_not_called: Cell<usize>,
+    /// `clap` error kind names observed during argument parsing.
+    observed_kinds: RefCell<BTreeSet<String>>,
+}
+
+impl Counters {
+    /// Records one sampled token vector's pipeline call count and `clap` kind.
+    fn record(&self, tokens: &[&str], calls: usize) {
+        if calls == 1 {
+            self.pipeline_called.set(self.pipeline_called.get() + 1);
+        } else {
+            self.pipeline_not_called
+                .set(self.pipeline_not_called.get() + 1);
+        }
+        if let Err(error) = Cli::try_parse_from(tokens.iter().copied()) {
+            let kind = error.kind();
+            if !matches!(
+                kind,
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) {
+                self.observed_kinds.borrow_mut().insert(format!("{kind:?}"));
+            }
+        }
+    }
+}
+
+/// Runs one token vector under both locales and checks they agree.
+fn compare_locales(
+    tokens: &[&str],
+    locales: &LocaleComparison<'_>,
+    counters: &Counters,
+) -> Result<(), TestCaseError> {
+    let english_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
+    let (outcome_en, _out_en, _err_en) = run_args(
+        tokens,
+        &english_pipeline,
+        locales.english_env,
+        locales.shipped,
+    );
+    let calls_en = english_pipeline.calls();
+    let pseudo_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
+    let (outcome_qaa, _out_qaa, _err_qaa) =
+        run_args(tokens, &pseudo_pipeline, locales.pseudo_env, locales.pseudo);
+    let calls_qaa = pseudo_pipeline.calls();
+    prop_assert!(
+        RunOutcome::ALL.contains(&outcome_en),
+        "the run yielded an undefined outcome: {outcome_en:?}",
+    );
+    prop_assert_eq!(
+        outcome_en,
+        outcome_qaa,
+        "locale must not change the outcome for {:?}",
+        tokens
+    );
+    prop_assert_eq!(
+        calls_en,
+        calls_qaa,
+        "locale must not change the pipeline call count for {:?}",
+        tokens
+    );
+    prop_assert!(calls_en <= 1, "the pipeline ran {calls_en} times");
+    counters.record(tokens, calls_en);
+    Ok(())
 }
 
 /// The same arguments yield the same outcome under English and pseudo-locale.
 #[test]
 fn run_outcome_is_locale_independent() {
-    let pseudo = shipped_with_pseudo();
+    let pseudo = pseudo_catalogues();
     let english_env = MapEnv::new();
     let pseudo_env = MapEnv::new().with_var("LANG", "qaa");
     let shipped = Catalogues::shipped();
-    let pipeline_called = Cell::new(0_u32);
-    let pipeline_not_called = Cell::new(0_u32);
-    let observed_kinds = RefCell::new(BTreeSet::new());
+    let locales = LocaleComparison {
+        shipped: &shipped,
+        english_env: &english_env,
+        pseudo: &pseudo,
+        pseudo_env: &pseudo_env,
+    };
+    let counters = Counters::default();
     let mut runner = TestRunner::new(ProptestConfig {
         cases: 1024,
         ..ProptestConfig::with_source_file("src/cli/run/tests_property.rs")
@@ -49,57 +124,18 @@ fn run_outcome_is_locale_independent() {
     let strategy = argument_tokens(1..8);
     runner
         .run(&strategy, |tokens| {
-            let english_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
-            let (outcome_en, _out_en, _err_en) =
-                run_args(&tokens, &english_pipeline, &english_env, &shipped);
-            let calls_en = english_pipeline.calls();
-            let pseudo_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
-            let (outcome_qaa, _out_qaa, _err_qaa) =
-                run_args(&tokens, &pseudo_pipeline, &pseudo_env, &pseudo);
-            let calls_qaa = pseudo_pipeline.calls();
-            prop_assert!(
-                RunOutcome::ALL.contains(&outcome_en),
-                "the run yielded an undefined outcome: {outcome_en:?}",
-            );
-            prop_assert_eq!(
-                outcome_en,
-                outcome_qaa,
-                "locale must not change the outcome for {:?}",
-                tokens
-            );
-            prop_assert_eq!(
-                calls_en,
-                calls_qaa,
-                "locale must not change the pipeline call count for {:?}",
-                tokens
-            );
-            prop_assert!(calls_en <= 1, "the pipeline ran {calls_en} times");
-            if calls_en == 1 {
-                pipeline_called.set(pipeline_called.get() + 1);
-            } else {
-                pipeline_not_called.set(pipeline_not_called.get() + 1);
-            }
-            if let Err(error) = Cli::try_parse_from(tokens.iter().copied()) {
-                let kind = error.kind();
-                if !matches!(
-                    kind,
-                    clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-                ) {
-                    observed_kinds.borrow_mut().insert(format!("{kind:?}"));
-                }
-            }
-            Ok(())
+            compare_locales(&tokens, &locales, &counters)
         })
         .expect("every argument vector yields a defined, locale-independent outcome");
     assert!(
-        pipeline_called.get() > 0,
+        counters.pipeline_called.get() > 0,
         "the property must reach the pipeline at least once"
     );
     assert!(
-        pipeline_not_called.get() > 0,
+        counters.pipeline_not_called.get() > 0,
         "the property must reject arguments at least once"
     );
-    let observed = observed_kinds.borrow().clone();
+    let observed = counters.observed_kinds.borrow().clone();
     assert!(
         !observed.is_empty(),
         "the property must observe at least one clap error kind"
@@ -192,8 +228,8 @@ fn observed_error_kinds_have_catalogue_entries() {
     let translated: BTreeSet<String> = english
         .lines()
         .filter_map(|line| {
-            let (identifier, _) = line.split_once('=')?;
-            let identifier = identifier.trim();
+            let (raw_identifier, _) = line.split_once('=')?;
+            let identifier = raw_identifier.trim();
             identifier
                 .starts_with("clap-error-")
                 .then(|| identifier.to_owned())

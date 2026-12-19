@@ -11,7 +11,7 @@ use clap::Parser as _;
 use ortho_config::MapEnv;
 use rstest::rstest;
 
-use super::{KEYS, Sources, resolve};
+use super::{ConfigKey, Sources, resolve};
 use crate::cli::args::{Cli, Command, ValidateArgs};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -39,34 +39,19 @@ pub(super) fn parse_validate_args(argv: Vec<String>) -> ValidateArgs {
     validate_args
 }
 
-/// Builds the argument vector for one key's flag.
-fn flags_for(key: &str, value: &str) -> Vec<String> {
-    let flag = match key {
-        "schema" => "--schema",
-        "schema_format" => "--schema-format",
-        "format" => "--format",
-        "fail_fast" => "--fail-fast",
-        "max_errors" => "--max-errors",
-        "quiet" => "--quiet",
-        other => panic!("unknown key {other}"),
-    };
-    vec![format!("{flag}={value}")]
-}
-
 /// A witness value for a key, valid for every source.
-fn witness(key: &str) -> &'static str {
+pub(super) fn witness(key: ConfigKey) -> &'static str {
     match key {
-        "schema" => "/abs/schema.json",
-        "schema_format" => "markdoc",
-        "format" => "json",
-        "fail_fast" | "quiet" => "true",
-        "max_errors" => "3",
-        other => panic!("unknown key {other}"),
+        ConfigKey::Schema => "/abs/schema.json",
+        ConfigKey::SchemaFormat => "markdoc",
+        ConfigKey::Format => "json",
+        ConfigKey::FailFast | ConfigKey::Quiet => "true",
+        ConfigKey::MaxErrors => "3",
     }
 }
 
 /// Parses arguments built from a subset of keys.
-fn args_for(subset: &[&str]) -> ValidateArgs {
+pub(super) fn args_for(subset: &[ConfigKey]) -> ValidateArgs {
     let mut argv = vec![
         "mdast-check".to_owned(),
         "validate".to_owned(),
@@ -74,27 +59,53 @@ fn args_for(subset: &[&str]) -> ValidateArgs {
         "a.md".to_owned(),
     ];
     for key in subset {
-        argv.extend(flags_for(key, witness(key)));
+        argv.push(format!("{}={}", key.flag(), witness(*key)));
     }
     parse_validate_args(argv)
+}
+
+/// Resolves `validate_args` with `root` as the working directory.
+pub(super) fn resolve_in(
+    root: &Utf8Path,
+    validate_args: &ValidateArgs,
+) -> Result<super::Resolved, InvocationError> {
+    let env = MapEnv::new().with_current_dir(root);
+    resolve(
+        validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+}
+
+/// Returns the subset of keys selected by `mask`.
+fn subset_for(mask: u16) -> Vec<ConfigKey> {
+    ConfigKey::ALL
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| mask & (1 << index) != 0)
+        .map(|(_, key)| *key)
+        .collect()
+}
+
+/// Returns the sorted names present in a layer.
+fn present_names(layer: &ortho_config::serde_json::Value) -> Vec<&str> {
+    let object = layer.as_object().expect("the layer is an object");
+    let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
+    present.sort_unstable();
+    present
 }
 
 /// The command-line layer contains exactly the supplied keys.
 #[rstest]
 fn cli_layer_presence_is_exact() {
     for mask in 0_u16..64 {
-        let subset: Vec<&str> = KEYS
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| mask & (1 << index) != 0)
-            .map(|(_, key)| *key)
-            .collect();
+        let subset = subset_for(mask);
         let validate_args = args_for(&subset);
         let layer = super::cli_layer(&validate_args).expect("the command line is valid");
-        let object = layer.as_object().expect("the layer is an object");
-        let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
-        present.sort_unstable();
-        let mut expected = subset.clone();
+        let present = present_names(&layer);
+        let mut expected: Vec<&str> = subset.iter().map(|key| key.name()).collect();
         expected.sort_unstable();
         assert_eq!(
             present, expected,
@@ -107,19 +118,14 @@ fn cli_layer_presence_is_exact() {
 #[rstest]
 fn env_layer_presence_is_exact() {
     for mask in 0_u16..64 {
+        let subset = subset_for(mask);
         let mut env = MapEnv::new();
-        let mut expected = Vec::new();
-        for (index, key) in KEYS.iter().enumerate() {
-            if mask & (1 << index) != 0 {
-                let name = format!("MDAST_CHECK_CMDS_VALIDATE_{}", key.to_uppercase());
-                env.insert(name, witness(key));
-                expected.push(*key);
-            }
+        for key in &subset {
+            env.insert(key.env_name(), witness(*key));
         }
         let layer = super::env::layer(&env).expect("the environment is valid");
-        let object = layer.as_object().expect("the layer is an object");
-        let mut present: Vec<&str> = object.keys().map(String::as_str).collect();
-        present.sort_unstable();
+        let present = present_names(&layer);
+        let mut expected: Vec<&str> = subset.iter().map(|key| key.name()).collect();
         expected.sort_unstable();
         assert_eq!(
             present, expected,
@@ -133,7 +139,7 @@ fn env_layer_presence_is_exact() {
 fn boolean_can_be_switched_off() {
     let (_dir, root) = temp_dir();
     let config = write_config(&root, "c.toml", "[cmds.validate]\nfail_fast = true\n");
-    let argv = vec![
+    let validate_args = parse_validate_args(vec![
         "mdast-check".to_owned(),
         "validate".to_owned(),
         "--document".to_owned(),
@@ -143,17 +149,8 @@ fn boolean_can_be_switched_off() {
         "--config".to_owned(),
         config.to_string(),
         "--fail-fast=false".to_owned(),
-    ];
-    let validate_args = parse_validate_args(argv);
-    let env = MapEnv::new().with_current_dir(&root);
-    let resolved = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect("the configuration resolves");
+    ]);
+    let resolved = resolve_in(&root, &validate_args).expect("the configuration resolves");
     assert!(
         !resolved.input.fail_fast,
         "--fail-fast=false must override a file's true"
@@ -165,15 +162,7 @@ fn boolean_can_be_switched_off() {
 fn input_requires_schema() {
     let (_dir, root) = temp_dir();
     let validate_args = args_for(&[]);
-    let env = MapEnv::new().with_current_dir(&root);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("a missing schema is an error");
+    let error = resolve_in(&root, &validate_args).expect_err("a missing schema is an error");
     assert!(
         matches!(error, InvocationError::MissingSchema),
         "a missing schema must report MissingSchema, got {error:?}"
@@ -189,24 +178,15 @@ fn relative_schema_paths_resolve_against_their_file() {
         "mdast-check.toml",
         "[cmds.validate]\nschema = \"s.json\"\n",
     );
-    let argv = vec![
+    let validate_args = parse_validate_args(vec![
         "mdast-check".to_owned(),
         "validate".to_owned(),
         "--document".to_owned(),
         "a.md".to_owned(),
         "--config".to_owned(),
         config.to_string(),
-    ];
-    let validate_args = parse_validate_args(argv);
-    let env = MapEnv::new().with_current_dir(&root);
-    let resolved = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect("the configuration resolves");
+    ]);
+    let resolved = resolve_in(&root, &validate_args).expect("the configuration resolves");
     let expected = root
         .canonicalize_utf8()
         .expect("the temporary path canonicalizes");
@@ -218,114 +198,80 @@ fn relative_schema_paths_resolve_against_their_file() {
 }
 
 /// An empty schema is rejected by every source.
-#[rstest]
-#[case::file("[cmds.validate]\nschema = \"\"\n")]
-fn empty_schema_in_a_file_is_rejected(#[case] contents: &str) {
+#[test]
+fn empty_schema_in_a_file_is_rejected() {
     let (_dir, root) = temp_dir();
-    let config = write_config(&root, "c.toml", contents);
-    let argv = vec![
+    let config = write_config(&root, "c.toml", "[cmds.validate]\nschema = \"\"\n");
+    let validate_args = parse_validate_args(vec![
         "mdast-check".to_owned(),
         "validate".to_owned(),
         "--document".to_owned(),
         "a.md".to_owned(),
         "--config".to_owned(),
         config.to_string(),
-    ];
-    let validate_args = parse_validate_args(argv);
-    let env = MapEnv::new().with_current_dir(&root);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("an empty schema is rejected");
+    ]);
+    let error = resolve_in(&root, &validate_args).expect_err("an empty schema is rejected");
     assert!(
         matches!(error, InvocationError::Value { .. }),
         "an empty schema must be a value error, got {error:?}"
     );
 }
 
-/// A missing configuration file is an invocation error naming the file.
-#[test]
-fn missing_config_file_is_rejected() {
-    let (_dir, root) = temp_dir();
-    let mut validate_args = args_for(&[]);
-    validate_args.config = Some(root.join("missing.toml").to_string());
-    let env = MapEnv::new().with_current_dir(&root);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("a missing file is an error");
-    let InvocationError::Config { message, .. } = &error else {
-        panic!("expected a configuration error, got {error:?}");
-    };
-    assert_eq!(
-        *message,
-        MessageId::ConfigFileMissing,
-        "a missing file must report ConfigFileMissing"
-    );
+/// The target used to supply an invalid `--config` path.
+#[derive(Clone, Copy, Debug)]
+enum ConfigTarget {
+    /// A file that does not exist.
+    Missing,
+    /// The temporary directory itself.
+    Directory,
 }
 
-/// A directory named by `--config` is rejected as not a regular file.
-#[test]
-fn directory_config_file_is_rejected() {
+/// A configuration path that is missing or not a regular file is rejected.
+#[rstest]
+#[case::missing(ConfigTarget::Missing, MessageId::ConfigFileMissing)]
+#[case::directory(ConfigTarget::Directory, MessageId::ConfigFileNotRegular)]
+fn invalid_config_path_is_rejected(#[case] target: ConfigTarget, #[case] expected: MessageId) {
     let (_dir, root) = temp_dir();
     let mut validate_args = args_for(&[]);
-    validate_args.config = Some(root.to_string());
-    let env = MapEnv::new().with_current_dir(&root);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("a directory is not a configuration file");
+    validate_args.config = Some(match target {
+        ConfigTarget::Missing => root.join("missing.toml").to_string(),
+        ConfigTarget::Directory => root.to_string(),
+    });
+    let error = resolve_in(&root, &validate_args).expect_err("the config path is rejected");
     let InvocationError::Config { message, .. } = &error else {
         panic!("expected a configuration error, got {error:?}");
     };
     assert_eq!(
-        *message,
-        MessageId::ConfigFileNotRegular,
-        "a directory must report ConfigFileNotRegular"
+        *message, expected,
+        "target {target:?} must report {expected:?}"
     );
 }
 
 /// An unknown key in a file is rejected and names the key.
-#[rstest]
-#[case::dashed("[cmds.validate]\nfail-fast = true\n", "fail-fast")]
-#[case::root_level("schema = \"s.json\"\n", "schema")]
-#[case::wrong_table("[cmd.validate]\nquiet = true\n", "cmd")]
-#[case::other_subcommand("[cmds.lint]\nquiet = true\n", "lint")]
-#[case::document_key("[cmds.validate]\ndocument = \"a.md\"\n", "document")]
-#[case::config_key("[cmds.validate]\nconfig = \"c.toml\"\n", "config")]
-fn unknown_keys_are_rejected(#[case] contents: &str, #[case] key: &str) {
-    let (_dir, root) = temp_dir();
-    let config = write_config(&root, "c.toml", contents);
-    let mut validate_args = args_for(&[]);
-    validate_args.config = Some(config.to_string());
-    let env = MapEnv::new().with_current_dir(&root);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-        },
-    )
-    .expect_err("an unknown key is rejected");
-    let InvocationError::ConfigUnknownKey { key: reported, .. } = &error else {
-        panic!("expected an unknown-key error, got {error:?}");
-    };
-    assert!(
-        reported.contains(key),
-        "the error must name {key}, got {reported}"
-    );
+#[test]
+fn unknown_keys_are_rejected() {
+    let cases = [
+        ("[cmds.validate]\nfail-fast = true\n", "fail-fast"),
+        ("schema = \"s.json\"\n", "schema"),
+        ("[cmd.validate]\nquiet = true\n", "cmd"),
+        ("[cmds.lint]\nquiet = true\n", "lint"),
+        ("[cmds.validate]\ndocument = \"a.md\"\n", "document"),
+        ("[cmds.validate]\nconfig = \"c.toml\"\n", "config"),
+    ];
+    for (contents, key) in cases {
+        let (_dir, root) = temp_dir();
+        let config = write_config(&root, "c.toml", contents);
+        let mut validate_args = args_for(&[]);
+        validate_args.config = Some(config.to_string());
+        let error = resolve_in(&root, &validate_args).expect_err("an unknown key is rejected");
+        let InvocationError::ConfigUnknownKey { key: reported, .. } = &error else {
+            panic!("expected an unknown-key error, got {error:?}");
+        };
+        assert!(
+            reported.contains(key),
+            "the error must name {key}, got {reported}"
+        );
+    }
 }
 
 /// The environment layer rejects a misspelt variable.
@@ -355,16 +301,16 @@ fn lower_case_variables_are_ignored() {
 }
 
 /// Environment booleans accept only `true` and `false`.
-#[rstest]
-#[case::numeric_one("1")]
-#[case::numeric_zero("0")]
-fn environment_booleans_reject_numeric_spellings(#[case] value: &str) {
-    let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_QUIET", value);
-    let error = super::env::layer(&env).expect_err("a numeric boolean is rejected");
-    assert!(
-        matches!(error, InvocationError::Value { .. }),
-        "a numeric boolean must be a value error, got {error:?}"
-    );
+#[test]
+fn environment_booleans_reject_numeric_spellings() {
+    for value in ["1", "0"] {
+        let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_QUIET", value);
+        let error = super::env::layer(&env).expect_err("a numeric boolean is rejected");
+        assert!(
+            matches!(error, InvocationError::Value { .. }),
+            "numeric spelling {value:?} must be a value error, got {error:?}"
+        );
+    }
 }
 
 /// A schema path containing a comma is accepted unchanged.
