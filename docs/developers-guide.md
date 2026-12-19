@@ -225,8 +225,12 @@ The crate separates domain policy from I/O adapters:
 - `app` is the application core: `settings` holds `ValidationInput` and
   `ReportOptions`, and `pipeline` holds the `ValidationPipeline` port,
   `Verdict`, and the provisional `PipelineFailure`. The core has no dependency
-  on `clap`, `ortho_config`, Fluent, the filesystem, or the terminal. The name
-  `validate` is reserved for the validator wrapper, so the core is `app`.
+  on `clap`, `ortho_config`, Fluent, the terminal, or filesystem I/O. It uses
+  the approved `camino::Utf8PathBuf` path value type for input paths, and core
+  value types may derive `serde` for their data shape.
+  `PipelineFailure::outcome` maps failures to `RunOutcome`; process exit
+  conversion stays at the binary boundary. The name `validate` is reserved for
+  the validator wrapper, so the core is `app`.
 - `cli` is the driving adapter. `args` builds the `clap` surface, `values` holds
   the shared value checks, `config` composes the layers, `l10n` owns the
   catalogues and locale resolution, `error` carries invocation errors, and

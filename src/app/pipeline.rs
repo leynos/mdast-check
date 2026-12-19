@@ -1,9 +1,12 @@
 //! The validation-pipeline port and its failure classification.
 //!
 //! The pipeline is the driven side of the hexagon: the CLI asks it to validate
-//! one input and maps the result to a [`RunOutcome`]. This milestone defines
-//! only the boundary, because the schema loader, Markdown parser, and validator
-//! arrive in roadmap items 1.2.1 to 1.3.2.
+//! one input and maps the result to a [`RunOutcome`]. [`PipelineFailure`]
+//! exposes the approved failure-to-outcome classification through
+//! [`PipelineFailure::outcome`], while the binary converts outcomes to process
+//! exit codes. This milestone defines only the boundary, because the schema
+//! loader, Markdown parser, and validator arrive in roadmap items 1.2.1 to
+//! 1.3.2.
 //!
 //! [`PipelineFailure`] is deliberately provisional and carries no free text:
 //! every message the CLI prints is rendered from the message catalogue, so the

@@ -165,10 +165,15 @@ _Figure 1: Proposed validation pipeline for `mdast-check`._
 ### Module boundaries
 
 The code follows a hexagonal boundary: an application core free of `clap`,
-`ortho_config`, Fluent, the filesystem, and the terminal, a driving adapter
+`ortho_config`, Fluent, terminal types, and filesystem I/O, a driving adapter
 that is the command line, and a driven adapter that is the validation pipeline.
-Roadmap item 1.1.1 establishes this layout with the modules below; the pipeline
-stages are placeholders until later items fill them.
+The core uses the approved `camino::Utf8PathBuf` path value type for input
+paths, and core value types may derive `serde` for their data shape.
+`ReportOptions` carries the approved reporting inputs that later presentation
+stages consume, and `PipelineFailure::outcome` maps failures to `RunOutcome`
+while process exit conversion stays at the binary boundary. Roadmap item 1.1.1
+establishes this layout with the modules below; the pipeline stages are
+placeholders until later items fill them.
 
 | Module                  | Responsibility                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------------- |

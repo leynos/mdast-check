@@ -1,9 +1,12 @@
 //! Application core: domain value types and the validation-pipeline port.
 //!
-//! Everything here is free of `clap`, `ortho_config`, Fluent, filesystem, and
-//! terminal types. The core describes *what* a validation run needs; the
-//! driving adapter in [`crate::cli`] decides *how* those values are gathered
-//! and the driven adapter in [`crate::pipeline`] performs the work.
+//! Everything here is free of `clap`, `ortho_config`, Fluent, terminal types,
+//! and filesystem I/O. It uses the approved `camino::Utf8PathBuf` path value
+//! type for input paths, while the driving adapter in [`crate::cli`] performs
+//! file I/O and decides *how* values are gathered; the driven adapter in
+//! [`crate::pipeline`] performs the validation work. Failure classification
+//! maps to [`crate::outcome::RunOutcome`] through
+//! [`crate::app::pipeline::PipelineFailure::outcome`].
 //!
 //! # Examples
 //!

@@ -745,8 +745,8 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,806 net lines against the 3,300 ceiling,
-  while configuration (42 of 90), documentation (1,284 of 1,400), and the
+- Tolerance deviation: code changed 9,814 net lines against the 3,300 ceiling,
+  while configuration (42 of 90), documentation (1,293 of 1,400), and the
   non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
   and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
   vendored guide is also counted) are recorded here. The plan requires stopping
@@ -2016,7 +2016,7 @@ make test -> exit 0 (lib: 176 passed, 1 ignored; main: 0; build_standard_contrac
   103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
 cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
 cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
-  -> exit 0 (1 passed in 59.43s)
+  -> exit 0 (1 passed in 61.86s)
 cs delta 2cd66d6 -> No issues found in checked changes.
 cs check -> 10.00 for every scored changed Rust file (5 files in this repair).
 negative controls -> all 17 seeded faults rejected (exit 101, test failed, no compile failure).
@@ -2240,6 +2240,13 @@ are repaired in the commit that follows `b1f0d7f`:
    kind in `MAPPED_ERROR_KINDS` — all 13 kinds, including `InvalidUtf8` — in
    addition to the existing real-invocation cases. The snapshot records one
    localized diagnostic and try-help line per mapped kind.
+
+Pre-merge reconciliation of the CodeRabbit Domain Architecture warning retained
+the interfaces fixed by D13, D14, and the key signatures, and clarified the
+module, developer, and design wording to distinguish filesystem I/O from the
+approved `camino::Utf8PathBuf` path value type, `ReportOptions` reporting
+inputs, and the `PipelineFailure::outcome` mapping; no interface or behaviour
+changed.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
@@ -2529,3 +2536,7 @@ Reuse policy:
   `clap_error_messages_are_stable` snapshots every one of the 13 mapped `clap`
   error kinds, including `InvalidUtf8`; and the new gate evidence, tolerance
   counts, and 17th negative control are recorded.
+- 2026-12-19: Pre-merge Domain Architecture reconciliation retained the
+  approved interfaces and clarified the module, developer, and design boundary
+  wording without changing behaviour; tolerance counts were refreshed to 9,814
+  code lines and 1,293 documentation lines.

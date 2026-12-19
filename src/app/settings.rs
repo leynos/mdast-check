@@ -1,8 +1,10 @@
 //! Domain value types describing one validation run.
 //!
 //! These types are produced by the CLI adapter after configuration is merged
-//! and checked, and consumed by the validation-pipeline port. They hold no I/O
-//! and no presentation policy; `serde` derives describe their data shape only.
+//! and checked, and consumed by the validation-pipeline port. They hold no I/O;
+//! `serde` derives describe their data shape only. `ReportOptions` carries the
+//! approved reporting inputs that later presentation stages consume, while the
+//! CLI reporting boundary owns output rendering.
 //!
 //! # Examples
 //!
