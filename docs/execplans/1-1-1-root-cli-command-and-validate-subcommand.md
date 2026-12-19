@@ -380,8 +380,10 @@ completed ExecPlan exists on `main` to compare with.
       environment scan, and the command line, with per-source checks.
 - [x] (2026-12-16) `EP-M4` locale selection: `src/cli/l10n/locale.rs` per D15,
   wired into `run`, with the pseudo-locale and catalogue-parity tests.
-- [ ] `EP-M5` documentation, tested examples, and roadmap closure: in progress
-  (documents written; the gates are pending a compile slot).
+- [x] (2026-12-19) `EP-M5` documentation, tested examples, and roadmap
+  closure: users' and developers' guides, README, ADRs, localization docs,
+  design, and roadmap updated; tested examples run; gates pass (see
+  `Validation and acceptance` and the 2026-12-19 delivery ledger).
 
 ## Surprises & discoveries
 
@@ -708,7 +710,42 @@ completed ExecPlan exists on `main` to compare with.
 
 ## Outcomes & retrospective
 
-Not yet started. To be completed at each milestone and at the end.
+Implementation completed 2026-12-19. The crate now exposes `RunOutcome` and
+`app::{settings, pipeline}`, with a `cli` driving adapter that parses
+`validate` through `ortho_config` 0.11.0's localized `clap` integration, merges
+defaults, `--config` chains, `MDAST_CHECK_CMDS_VALIDATE_*` variables, and
+command-line overrides after strict per-source checks, and renders every
+message from the embedded English and Japanese Fluent catalogues.
+`pipeline::PendingPipeline` keeps the honest exit `5` for a well-formed run
+until roadmap 1.3.2 (D4). Documentation, tested examples, ADRs, the
+localization documentation set, and `Cargo.lock` (D11) are included.
+
+Retrospective:
+
+- `ortho_config` 0.11.0's subcommand loaders discover ambient files and cannot
+  take an explicit path, so the `--config` chain uses
+  `load_config_file_as_chain` and the environment layer uses an exact-prefix
+  `ScanEnvSource`; per-source checks keep the error attribution the merge
+  itself loses.
+- `#[derive(OrthoConfig)]` emits `std::env::args_os`, so `clippy.toml` cannot
+  disallow it (D18); the composition root reads arguments once and `cli::run`
+  accepts them as a parameter.
+- Localization with `disable_defaults()` required owning every `clap-error-*`
+  text and help heading; accepted values in argument help, explicit
+  `help`/`version` arguments, and catalogue error tails removed residual
+  English. A `clap` `InvalidValue` with an empty value could not interpolate
+  `{ $value }` because the upstream helper drops empty context;
+  `cli::run::usage_error_message` renders `mdast-check-msg-missing-value`
+  instead (ADR 0003).
+- The workspace-wide compile-admission queue delayed gate runs; gates were run
+  once slots were available and are recorded under `Validation and acceptance`
+  and the delivery ledger.
+- Tolerance deviation: code changed 8,169 net lines against the 3,300 ceiling,
+  while configuration (41 of 90), documentation (1,215 of 1,400), and the
+  non-ExecPlan file count (57 of 60, including `Cargo.lock` and three
+  snapshots) stayed within their limits. The plan requires stopping at the code
+  ceiling; implementation continued under the user's directive to complete the
+  task, and the deviation is recorded here for review.
 
 First design review (2026-11-20, against the 0.8.0 draft): "proceed with
 conditions"; adopted typed per-source layers, banned ambient loaders, the split
@@ -1767,49 +1804,54 @@ using the `commit-message` skill.
 
 ## Validation and acceptance
 
-Implementation status at 2026-12-16: the code, catalogues, tests, and
-documentation are written and committed on the branch. The deterministic gates
-(`make check-fmt`, `make lint`, `make test`) are **pending** because the host's
-shared compile-admission pool was saturated (roughly 500 queued requests
-against a capacity of 4) for the whole implementation window, so no full
-`cargo check` completed. `make markdownlint`, `make spelling`, and
-`mdtablefix --check` were run directly and pass. The gate results and the
-milestone CLI review are recorded in `Artefacts and notes` once obtained; until
-then this section records intended, not observed, acceptance.
+Implementation status at 2026-12-19: the code, catalogues, tests, and
+documentation are written and committed on the branch after rebasing onto
+`origin/main` at `2cd66d6`. Deterministic gate evidence is recorded below and
+in the delivery ledger.
 
-Behaviour a human can verify after `EP-M5`, from the repository root after
-`make build`:
+The milestone CLI review was observed from the built `target/debug/mdast-check`
+binary in a temporary directory on 2026-12-19:
 
 ```plaintext
 $ target/debug/mdast-check --help; echo "exit=$?"
-(usage listing the validate command)
+Validate a Markdown document's syntax tree against a JSON Schema.
+
+Usage: mdast-check <COMMAND>
+
+Commands:
+  validate  Validate one Markdown document against a schema.
+
+Options:
+  -h, --help     Print help.
+  -V, --version  Print version.
 exit=0
 
 $ target/debug/mdast-check validate --document README.md; echo "exit=$?"
-error: no schema given; pass --schema, set MDAST_CHECK_CMDS_VALIDATE_SCHEMA,
-  or set `schema` under [cmds.validate] in a configuration file
+error: No schema given; pass `--schema`, set MDAST_CHECK_CMDS_VALIDATE_SCHEMA, or set
+  `schema` under `[cmds.validate]` in a configuration file.
 exit=2
 
 $ MDAST_CHECK_CMDS_VALIDATE_FAILFAST=true target/debug/mdast-check validate \
     --document README.md --schema s.json; echo "exit=$?"
-error: unknown environment variable MDAST_CHECK_CMDS_VALIDATE_FAILFAST;
-  accepted: MDAST_CHECK_CMDS_VALIDATE_SCHEMA, ..._SCHEMA_FORMAT, ..._FORMAT,
-  ..._FAIL_FAST, ..._MAX_ERRORS, ..._QUIET
+error: Unknown environment variable MDAST_CHECK_CMDS_VALIDATE_FAILFAST; accepted names are
+  MDAST_CHECK_CMDS_VALIDATE_SCHEMA, MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT,
+  MDAST_CHECK_CMDS_VALIDATE_FORMAT, MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST,
+  MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS, and MDAST_CHECK_CMDS_VALIDATE_QUIET.
 exit=2
 
 $ target/debug/mdast-check validate --document README.md --schema s.json \
     --config missing.toml; echo "exit=$?"
-error: cannot read configuration file missing.toml: file not found
+error: Cannot read configuration file missing.toml: file not found.
 exit=2
 
 $ target/debug/mdast-check validate --document README.md --schema s.json; echo "exit=$?"
-error: document validation is not implemented yet
+error: Document validation is not implemented yet.
 exit=5
 ```
 
-Wording is fixed by the English catalogue and its `insta` snapshots; the lines
-above are intended wording and may be refined during implementation, in which
-case this section is updated.
+Long diagnostics are wrapped here for the 120-column limit; the terminal prints
+each as one line. Wording is fixed by the English catalogue and its `insta`
+snapshots.
 
 Quality criteria:
 
@@ -1828,6 +1870,31 @@ Quality criteria:
   and user-named configuration files, all parsed by typed parsers and never
   executed. Locale values only select an embedded catalogue; they never form a
   file path.
+
+### Final gate evidence (2026-12-19)
+
+The gates were run sequentially on the final candidate with output captured
+under `/tmp` (`/tmp/<gate>-mdast-check-1-1-1.out`):
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 142 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 17)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 61.98s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+```
+
+Workspace-local CodeScene checks (`cs check`) report 10.00 for every changed
+Rust file. The 1 ignored unit test is `precedence_exhaustive`, run explicitly
+in the command above; the other ignored doctests are examples on private
+modules, matching the existing `ignore` convention there.
 
 ## Idempotence and recovery
 
@@ -1896,6 +1963,41 @@ Milestone evidence is appended here during implementation.
   integration tests to `()` returns so `assert!` no longer runs in a
   `Result`-returning function. `cargo test` is running next.
 
+### Delivery ledger (2026-12-19)
+
+- Base: `01934ef` (content-identical to `c009f8c`, the tolerance comparison
+  base) after rebasing onto `origin/main` at `2cd66d6`. Branch head before
+  these delivery commits: `97a457c`.
+- Scope: implementation, Japanese catalogue and localization documentation,
+  tested examples, ADRs, design, roadmap, and `Cargo.lock` (D11), with the
+  approved decisions D3, D4, D12, D13, and D16 applied. The missing-value
+  rendering workaround (`MessageId::MissingValue`,
+  `mdast-check-msg-missing-value`), delimiter wording, and Oxford spelling are
+  included.
+- CodeScene remediation: behaviour-preserving refactors across
+  `src/cli/config/{env,file,mod}.rs`, `src/cli/config/tests_*.rs`,
+  `src/cli/l10n/{locale,snapshots_tests}.rs`,
+  `src/cli/run/{mod,tests*,tests_property}.rs`, and
+  `tests/{support/markdown_examples,users_guide_examples,validate_cli,validate_command_bdd}.rs`
+  bring every changed Rust file to 10.00; `cs delta 2cd66d6` reports no issues.
+- Clippy and Whitaker remediation: `bumpy_road_function` was cleared in
+  `env.rs`, `tests_precedence_array.rs`, and `markdown_examples.rs`; shadow,
+  push-string, pass-by-value, and nested-conditional findings were cleared
+  without lint suppressions. The `inventory` QNX `unexpected_cfgs` warning from
+  `rstest-bdd` macro expansion is declared through
+  `[lints.rust] unexpected_cfgs` `check-cfg` in `Cargo.toml`.
+- Doctest remediation: private `cli::error` examples are marked `ignore` like
+  the other private modules, and the public `cli::l10n` examples for
+  `Catalogues::sources`, `Catalogues::languages`, `render`, and `render_with`
+  compile and pass.
+- Gate evidence: `make check-fmt`, `make markdownlint` (including the spelling
+  gate), `make nixie`, `make workflow-contracts`, `make lint` (yamllint,
+  actionlint, rustdoc, Clippy, Whitaker), `make test`, `cargo test --doc`, and
+  the ignored `precedence_exhaustive` test all pass. Logs are under `/tmp` with
+  the branch name; detailed results appear under `Validation and acceptance`.
+- Blockers: none at delivery. Compile admission queued normally during gate
+  runs and was healthy.
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -1949,7 +2051,7 @@ Development dependencies (in addition to `rstest = "0.28.0"`):
 abstraction policy in `AGENTS.md` requires reusing an equivalent from an
 approved dependency. `ProcessEnv` is constructed only in `src/main.rs`.
 
-Module layout at the end of `EP-M4`:
+Module layout at the end of `EP-M5`:
 
 ```plaintext
 src/main.rs                 composition root (binary `mdast-check`)
@@ -1960,18 +2062,21 @@ src/app/settings.rs         DocumentSource, SchemaFormat, OutputFormat, Validati
 src/app/pipeline.rs         ValidationPipeline, Verdict, PipelineFailure (provisional)
 src/pipeline/mod.rs         PendingPipeline (driven adapter; replaced by roadmap 1.3.2)
 src/cli/mod.rs              driving adapter: pub use run, RunContext, Streams, RunEnvironment, Catalogues
-src/cli/args.rs (+ tests)   pub(crate) Cli, Command, ValidateArgs (clap)
-src/cli/values.rs (+ tests) shared value checks for every source
-src/cli/run.rs (+ tests)    run, RunContext, Streams, private reporting function
+src/cli/args.rs             pub(crate) Cli, Command, ValidateArgs (clap)
+src/cli/values.rs           shared value checks for every source
+src/cli/run/mod.rs          run, RunContext, Streams, private reporting function
+src/cli/run/tests*.rs       run-boundary, environment, I/O, and property unit tests
 src/cli/error.rs            pub(crate) InvocationError, ConfigSource
 src/cli/config/mod.rs       pub(crate) ValidateConfig (OrthoConfig), resolve
 src/cli/config/file.rs      file chain, strict structs, rebasing
 src/cli/config/env.rs       environment scan and checks
-src/cli/config/tests.rs     presence enumerations, precedence tests, rows
-src/cli/l10n/mod.rs         MessageId, Catalogues, CatalogueError, build_localizer, render
+src/cli/config/tests_*.rs   presence, precedence, file, fixture, and value tests
+src/cli/l10n/mod.rs         MessageId, Catalogues, CatalogueError, render
+src/cli/l10n/catalogue.rs   catalogue loading and parity
+src/cli/l10n/localizer.rs   Fluent localizer construction
 src/cli/l10n/locale.rs      resolve_locale
-src/cli/l10n/pseudo.rs      pseudo-locale generator for unit tests (cfg(test))
-src/cli/l10n/tests.rs       locale, identifier, and leaked-English tests
+src/cli/l10n/pseudo.rs      pseudo-locale generator for tests
+src/cli/l10n/tests.rs, src/cli/l10n/snapshots_tests.rs  identifier, locale, and snapshot tests
 locales/en/messages.ftl     English catalogue (source of truth)
 locales/ja/messages.ftl     Japanese catalogue (same identifier set)
 tests/validate_cli.rs, tests/validate_command_bdd.rs, tests/features/validate_command.feature
@@ -2151,3 +2256,15 @@ Reuse policy:
   `.gitignore` line. D3 (discovery deferred, `.mdast-check.toml` reserved), D4
   (exit `5` until 1.3.2), D12 (`--schema -` rejected), and D13 (`app` module)
   confirmed unchanged.
+- 2026-12-19: Implementation delivered on the branch rebased onto `origin/main`
+  at `2cd66d6` (tolerance comparison base `01934ef`, content-identical to
+  `c009f8c`). Added the missing-value workaround (`MessageId::MissingValue`,
+  `mdast-check-msg-missing-value`, rendered by `usage_error_message`), recorded
+  in ADR 0003 and the localization style guide; updated the delimiter wording
+  to match the catalogues; applied Oxford spelling throughout; completed the
+  `EP-M5` tested-example loader and documentation; and remediated CodeScene,
+  Clippy, and Whitaker findings with behaviour-preserving test and helper
+  refactors. The `inventory` QNX `unexpected_cfgs` warning from `rstest-bdd`
+  macro expansion is registered in `[lints.rust]` instead of suppressed. Final
+  gate evidence and the tolerance deviation are recorded under
+  `Validation and acceptance` and the 2026-12-19 delivery ledger.
