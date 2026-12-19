@@ -76,6 +76,9 @@ references alongside this design:
   and argument-parsing errors can be localized through the same library. Follow
   the layering, composition, and localization guidance in
   [OrthoConfig user's guide](./ortho-config-users-guide.md).
+- The repository commits `Cargo.lock` (decision D11) and removes it from
+  `.gitignore`, so contributors and CI resolve the same dependency versions and
+  the lockfile is reviewed with each manifest change.
 - Large fixture documents should live in `.fixture` files and be loaded with
   `include_str!` to keep tests legible and diffable.
 - Friendly errors are a product requirement, not cosmetic polish.

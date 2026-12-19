@@ -5,9 +5,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan` must
 be kept up to date as work proceeds.
 
-Status: APPROVED (second design review applied; approved by the user on
-2026-12-16, with decisions D3, D4, D11, D12, D13, and D16 confirmed or amended
-as recorded in `Decision log`)
+Status: COMPLETE (approved by the user on 2026-12-16, with decisions D3, D4,
+D11, D12, D13, and D16 confirmed or amended as recorded in `Decision log`;
+implementation and delivery completed 2026-12-19)
 
 Branch: `1-1-1-root-cli-command-and-validate-subcommand`
 
@@ -741,7 +741,7 @@ Retrospective:
   once slots were available and are recorded under `Validation and acceptance`
   and the delivery ledger.
 - Tolerance deviation: code changed 8,169 net lines against the 3,300 ceiling,
-  while configuration (41 of 90), documentation (1,215 of 1,400), and the
+  while configuration (41 of 90), documentation (1,268 of 1,400), and the
   non-ExecPlan file count (57 of 60, including `Cargo.lock` and three
   snapshots) stayed within their limits. The plan requires stopping at the code
   ceiling; implementation continued under the user's directive to complete the
@@ -2267,4 +2267,7 @@ Reuse policy:
   refactors. The `inventory` QNX `unexpected_cfgs` warning from `rstest-bdd`
   macro expansion is registered in `[lints.rust]` instead of suppressed. Final
   gate evidence and the tolerance deviation are recorded under
-  `Validation and acceptance` and the 2026-12-19 delivery ledger.
+  `Validation and acceptance` and the 2026-12-19 delivery ledger. The status
+  line was updated from APPROVED to COMPLETE on delivery, and the developers'
+  guide and design document now record the committed lockfile (D11), the binary
+  target name, and the test layers.

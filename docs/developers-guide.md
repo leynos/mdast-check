@@ -166,6 +166,56 @@ change what the lint reports). CI installs the same pinned versions with the
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
 
+## Dependencies and the lockfile
+
+The crate commits `Cargo.lock` (decision D11), and `.gitignore` no longer
+ignores it. Tracking the lockfile keeps dependency resolution reproducible
+between contributors and CI and records the reviewed transitive set next to
+`Cargo.toml`. Update it only through Cargo: use `cargo update -p <crate>` for
+one dependency, or let a normal build or test update it after a manifest
+change, and review the lockfile diff alongside the manifest change.
+
+The binary target is named `mdast-check`: `Cargo.toml` declares `[[bin]]` with
+`name = "mdast-check"`, `path = "src/main.rs"`, and `doc = false`, and the
+Makefile's `TARGET` defaults to `mdast-check`. Builds produce
+`target/debug/mdast-check` or `target/release/mdast-check`; `make build` and
+`make release` use that name.
+
+## Test layers
+
+The suite mixes layers. `make test` runs all of them through
+`cargo test --all-targets --all-features`; select a focused test with
+`cargo test --test <name>` or `cargo test <module path>`.
+
+- Unit tests use `rstest` fixtures and parameterized cases, with
+  `googletest` matchers and `pretty_assertions` diffs in selected tests. They
+  live beside the modules they cover, including `src/outcome.rs`, `src/app/`,
+  and `src/cli/`.
+- Behaviour scenarios live in `tests/features/validate_command.feature` and
+  are wired through `rstest-bdd` and `rstest-bdd-macros` in
+  `tests/validate_command_bdd.rs`; `tests/support/pseudo_locale.rs` supplies
+  the test-only `qaa` pseudo-locale.
+- `insta` snapshots cover stable localized output in
+  `src/cli/l10n/snapshots/` from `snapshots_tests.rs`. Run `cargo insta review`
+  after a snapshot failure to inspect `.snap.new` files, and accept only
+  intended wording changes.
+- Property tests use `proptest` in
+  `src/cli/config/tests_precedence_array.rs` and
+  `src/cli/run/tests_property.rs`. A failing case saves a regression file under
+  `proptest-regressions/`; commit that file with the fix. Run the ignored
+  exhaustive precedence check explicitly:
+
+  ```sh
+  cargo test --lib cli::config::tests_precedence_array::precedence_exhaustive \
+    -- --ignored
+  ```
+
+- End-to-end tests drive the built binary with `assert_cmd` in
+  `tests/validate_cli.rs` and `tests/users_guide_examples.rs`; they clear
+  inherited environment variables and use `tempfile` and `cap_std` temporary
+  directories. The build-standard contract lives in
+  `tests/build_standard_contract.rs`.
+
 ## Module layout and the hexagonal boundary
 
 The crate separates domain policy from I/O adapters:
