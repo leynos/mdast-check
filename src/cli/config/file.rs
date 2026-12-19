@@ -65,7 +65,7 @@ pub(crate) fn layers(
     let Some(config_path) = config else {
         return Ok(Vec::new());
     };
-    let path = absolute_config_path(config_path, env)?;
+    let path = resolve_config_path(config_path, env)?;
     let chain = load_config_file_as_chain(path.as_std_path())
         .map_err(|error| file_error::load_error(config_path, &error))?;
     let Some(loaded_chain) = chain else {
@@ -80,6 +80,34 @@ pub(crate) fn layers(
         .into_iter()
         .map(|(value, file_path)| check_file(&value, file_path))
         .collect()
+}
+
+/// Resolves the requested configuration path and canonicalizes an existing
+/// target.
+///
+/// Canonicalizing before the chain loader lets a symlinked configuration be
+/// read even when its link lives in another directory.
+fn resolve_config_path(
+    config_path: &str,
+    env: &dyn EnvSource,
+) -> Result<Utf8PathBuf, InvocationError> {
+    let path = absolute_config_path(config_path, env)?;
+    path.canonicalize_utf8()
+        .map_err(|error| config_path_error(config_path, &error))
+}
+
+/// Maps a configuration path resolution failure to a catalogue message.
+fn config_path_error(config_path: &str, error: &std::io::Error) -> InvocationError {
+    let message = if error.kind() == std::io::ErrorKind::NotFound {
+        MessageId::ConfigFileMissing
+    } else {
+        MessageId::ConfigFileUnreadable
+    };
+    InvocationError::Config {
+        path: config_path.to_owned(),
+        message,
+        chain: None,
+    }
 }
 
 /// Resolves a relative `--config` against the injected working directory.

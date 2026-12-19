@@ -197,6 +197,46 @@ fn relative_schema_paths_resolve_against_their_file() {
     );
 }
 
+/// A relative schema in a symlinked configuration resolves beside its target.
+#[cfg(unix)]
+#[test]
+fn relative_schema_through_symlinked_config_resolves_beside_target() {
+    let (_dir, root) = temp_dir();
+    let config_dir = root.join("config");
+    let fs = Dir::open_ambient_dir(&root, cap_std::ambient_authority())
+        .expect("the temporary directory opens");
+    fs.create_dir_all("config")
+        .expect("the configuration directory is created");
+    fs.create_dir_all("links")
+        .expect("the links directory is created");
+    write_config(
+        &config_dir,
+        "mdast-check.toml",
+        "[cmds.validate]\nschema = \"schema.json\"\n",
+    );
+    let schema = write_config(&config_dir, "schema.json", "{}");
+    fs.symlink_contents("../config/mdast-check.toml", "links/mdast-check.toml")
+        .expect("the configuration symlink is created");
+    let link = root.join("links/mdast-check.toml");
+    let validate_args = parse_validate_args(vec![
+        "mdast-check".to_owned(),
+        "validate".to_owned(),
+        "--document".to_owned(),
+        "a.md".to_owned(),
+        "--config".to_owned(),
+        link.to_string(),
+    ]);
+    let resolved = resolve_in(&root, &validate_args).expect("the configuration resolves");
+    let expected = schema
+        .canonicalize_utf8()
+        .expect("the schema file canonicalizes");
+    assert_eq!(
+        resolved.input.schema.as_std_path(),
+        expected.as_std_path(),
+        "a relative schema through a symlinked configuration must resolve beside the target"
+    );
+}
+
 /// An empty schema is rejected by every source.
 #[test]
 fn empty_schema_in_a_file_is_rejected() {

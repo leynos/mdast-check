@@ -745,7 +745,7 @@ Retrospective:
   through the pipeline-visible schema path, while configuration-resolution
   tests cover format precedence. The private reporting function receives the
   resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,825 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 9,894 net lines against the 3,300 ceiling,
   while configuration (43 of 90), documentation (1,294 of 1,400), and the
   non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
   and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
@@ -2070,6 +2070,30 @@ cs check -> 10.00 for every scored changed Rust file (2 files in this repair).
 negative controls -> all 18 seeded faults rejected (exit 101, test failed, no compile failure).
 ```
 
+### Pre-merge reconciliation repair gate evidence (2026-12-19)
+
+Gates were rerun sequentially on the repair candidate following `5611915` with
+output captured under `/tmp` as
+`/tmp/<gate>-mdast-check-1-1-1-root-cli-command-and-validate-subcommand.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 177 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 118.55s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for both scored changed Rust files; src/lib.rs reports N/A.
+negative controls -> all 19 seeded faults rejected (exit 101, test failed, no compile failure),
+  including config-symlink-target-not-canonicalized.
+```
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2328,6 +2352,30 @@ assertions without changing runtime behaviour:
    diagnostic, including the `./-` remedy for a literal file named `-`.
 
 The tolerance counts were refreshed to 9,825 code lines, 43 configuration
+lines, 1,294 documentation lines, and 60 non-ExecPlan files.
+
+### Pre-merge reconciliation repair (2026-12-19)
+
+The pre-merge reconciliation at `5611915` confirmed the earlier follow-up items
+and the approved Domain Architecture interface decision, and identified two
+remaining items:
+
+1. `src/lib.rs` now distinguishes the application core's path values from
+   filesystem I/O and describes the `validate` command surface and
+   configuration layers as delivered by this item.
+2. `relative_schema_through_symlinked_config_resolves_beside_target` is a
+   Unix-only configuration test that places the symlink in `links/` and the
+   configuration and schema in `config/`, then compares the resolved schema
+   with the canonical path of the actual schema file. The test exposed a
+   runtime defect: the chain loader's directory capability rejected a symlink
+   whose target lies outside the link's parent directory as
+   `ConfigFileUnreadable`. `resolve_config_path` now canonicalizes the
+   requested configuration path before calling the loader, so an existing
+   symlink resolves to its target and relative schemas still rebase beside that
+   target. Missing paths still report `ConfigFileMissing`, and other
+   canonicalization failures report `ConfigFileUnreadable`.
+
+The tolerance counts were refreshed to 9,894 code lines, 43 configuration
 lines, 1,294 documentation lines, and 60 non-ExecPlan files.
 
 ### EP-M0 feasibility probe (2026-12-16)
@@ -2633,3 +2681,9 @@ Reuse policy:
   the `--schema -` case asserts the specific reserved-dash diagnostic; and
   tolerance counts were refreshed to 9,825 code, 43 configuration, and 1,294
   documentation lines over 60 non-ExecPlan files.
+- 2026-12-19: Pre-merge reconciliation repair recorded: `src/lib.rs` now
+  distinguishes application path values from filesystem I/O and describes the
+  delivered command surface and configuration layers; the Unix symlink
+  configuration test was added and exposed a symlink rejection fixed by
+  canonicalizing the configuration path before chain loading; and tolerance
+  counts were refreshed to 9,894 code lines.
