@@ -364,11 +364,12 @@ fn stderr_localized(world: &World) -> Result<(), StepError> {
     every_line_is_localized(&world.stderr, "standard error")
 }
 
-#[then("standard output contains the English help for {flag}")]
-fn stdout_english_help(world: &World, flag: Quoted) -> Result<(), StepError> {
-    let expected = flag.into_inner();
-    if !world.stdout.contains(expected.as_str()) {
-        return Err(format!("standard output must contain the English help for {expected}").into());
+#[then("standard output contains the English help {flag} and {help}")]
+fn stdout_english_help(world: &World, flag: Quoted, help: Quoted) -> Result<(), StepError> {
+    for expected in [flag.into_inner(), help.into_inner()] {
+        if !world.stdout.contains(&expected) {
+            return Err(format!("missing {expected:?} in {:?}", world.stdout).into());
+        }
     }
     Ok(())
 }

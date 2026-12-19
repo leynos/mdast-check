@@ -101,4 +101,4 @@ Feature: Validate command invocation
   Scenario: An unknown locale falls back to English
     Given the environment variable "LANG" is "zz_ZZ.UTF-8"
     When the user runs "validate --help"
-    Then standard output contains the English help for "--schema"
+    Then standard output contains the English help "--schema" and "JSON Schema document to validate against."

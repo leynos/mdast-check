@@ -248,8 +248,9 @@ adds standard input to `Streams`; do not read the terminal elsewhere.
 Every environment read goes through an injected object implementing
 `ortho_config::EnvSource` and `ortho_config::ScanEnvSource`, combined as
 `cli::run::RunEnvironment`. `src/main.rs` constructs `ortho_config::ProcessEnv`
-and reads the process argument vector; that single site carries one item-scoped
-`#[expect(clippy::disallowed_methods, reason = ...)]`. Everything else takes
+and reads the process argument vector. `std::env::args_os` is deliberately
+omitted from `clippy.toml` (D18) because the `OrthoConfig` derive also emits
+it, so this single read site carries no lint expectation. Everything else takes
 the environment and arguments as parameters, so tests pass
 `ortho_config::MapEnv` and never mutate the process.
 

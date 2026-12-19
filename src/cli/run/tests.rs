@@ -160,7 +160,7 @@ fn version_goes_to_stdout() {
 #[case::missing_schema(&["mdast-check", "validate", "--document", "a.md"], "schema")]
 #[case::schema_dash(
     &["mdast-check", "validate", "--document", "a.md", "--schema", "-"],
-    "-"
+    "--schema must not be `-`, which means standard input for the document; write `./-` for a file named `-`."
 )]
 #[case::empty_schema(
     &["mdast-check", "validate", "--document", "a.md", "--schema", ""],
