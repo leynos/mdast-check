@@ -52,12 +52,15 @@ order. Name the flag, variable, or key exactly as the user wrote it.
 
 ### Configuration errors
 
-The file or variable first, then what is wrong with it. A parse detail from the
-parser is interpolated as `{ $detail }` rather than paraphrased, so the user
-sees the parser's own position information.
+The file or variable first, then what is wrong with it. Every failure is a
+catalogue message: dependency parser text is never interpolated, so a
+translated diagnostic contains only the target language and the literal tokens
+the user supplied.
 
 - `mdast-check-msg-config-unknown-key`: "{ $path }: unknown configuration key
   `{ $key }`; accepted keys are …"
+- `mdast-check-msg-config-expected-boolean`: "Configuration file { $path }:
+  `{ $key }` must be `true` or `false`."
 
 ### Hints and remedy lines
 

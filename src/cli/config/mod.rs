@@ -30,6 +30,7 @@
 
 pub(crate) mod env;
 pub(crate) mod file;
+mod file_error;
 
 #[cfg(test)]
 mod tests_files;
@@ -52,7 +53,6 @@ use crate::app::settings::{
 };
 use crate::cli::args::ValidateArgs;
 use crate::cli::error::InvocationError;
-use crate::cli::l10n::MessageId;
 use crate::cli::values::{
     ParsedValue, check_boolean, check_format, check_non_empty, check_positive, check_schema,
     check_schema_format,
@@ -179,24 +179,35 @@ pub(crate) fn resolve(
     args: &ValidateArgs,
     sources: &Sources<'_>,
 ) -> Result<Resolved, InvocationError> {
+    let file_layers = file::layers(args.config.as_deref(), sources.env)?;
+    let merged = resolve_layers(args, file_layers, sources)?;
+    Resolved::from_merged(merged, args.document.as_deref())
+}
+
+/// Merges checked file layers with the environment and command line.
+///
+/// This function owns the production layer order so tests can exercise the
+/// real composition with in-memory file values. [`resolve`] loads the file
+/// chain and delegates the merge here.
+///
+/// # Errors
+///
+/// Returns the first error from the environment or command-line layer, or a
+/// merge failure if the checked layers cannot be combined.
+pub(crate) fn resolve_layers(
+    args: &ValidateArgs,
+    file_layers: Vec<file::FileLayer>,
+    sources: &Sources<'_>,
+) -> Result<ValidateConfig, InvocationError> {
     let mut composer = MergeComposer::new();
     composer.push_defaults(defaults_layer());
-
-    for layer in file::layers(args.config.as_deref(), sources.env)? {
+    for layer in file_layers {
         composer.push_file(layer.value, Some(layer.path));
     }
-
     composer.push_environment(env::layer(sources.scan)?);
     composer.push_cli(cli_layer(args)?);
-
-    let merged = ValidateConfig::merge_from_layers(composer.layers()).map_err(|error| {
-        InvocationError::Config {
-            path: String::from("(merged configuration)"),
-            message: MessageId::ConfigFileMalformed,
-            detail: Some(error.to_string()),
-        }
-    })?;
-    Resolved::from_merged(merged, args.document.as_deref())
+    ValidateConfig::merge_from_layers(composer.layers())
+        .map_err(|_| InvocationError::ConfigMergeFailed)
 }
 
 /// The command-line layer, with absent flags removed.
@@ -225,11 +236,7 @@ fn cli_layer(args: &ValidateArgs) -> Result<ortho_config::serde_json::Value, Inv
         max_errors: check_max_errors(args.max_errors)?,
         quiet: check_string("--quiet", args.quiet.as_deref(), check_boolean)?,
     };
-    ortho_config::sanitize_value(&layer).map_err(|error| InvocationError::Config {
-        path: String::from("(command line)"),
-        message: MessageId::ConfigFileMalformed,
-        detail: Some(error.to_string()),
-    })
+    ortho_config::sanitize_value(&layer).map_err(|_| InvocationError::ConfigMergeFailed)
 }
 
 /// The command-line layer's shape, with `None` meaning "not supplied".

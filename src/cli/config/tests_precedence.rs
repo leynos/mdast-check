@@ -1,10 +1,9 @@
 //! Precedence tests: the merge order against an independent oracle.
 
 use ortho_config::MapEnv;
-use ortho_config::declarative::MergeComposer;
 
 use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
-use super::{Sources, ValidateConfig, defaults_layer, resolve};
+use super::{Sources, resolve};
 use crate::app::settings::{DocumentSource, OutputFormat};
 
 /// The precedence oracle: later layers win for every key that defines it.
@@ -31,30 +30,40 @@ fn precedence_matches_oracle() {
         (Some("human"), Some("human"), Some("json")),
     ];
     for (file_value, env_value, cli_value) in classes {
-        let mut composer = MergeComposer::new();
-        composer.push_defaults(defaults_layer());
-        let file_layer = file_value.map_or_else(
-            || ortho_config::serde_json::json!({}),
-            |value| ortho_config::serde_json::json!({ "format": value }),
-        );
-        composer.push_file(file_layer, Some(camino::Utf8PathBuf::from("c.toml")));
-        let env_layer = env_value.map_or_else(
-            || ortho_config::serde_json::json!({}),
-            |value| ortho_config::serde_json::json!({ "format": value }),
-        );
-        composer.push_environment(env_layer);
-        let cli_layer = cli_value.map_or_else(
-            || ortho_config::serde_json::json!({}),
-            |value| ortho_config::serde_json::json!({ "format": value }),
-        );
-        composer.push_cli(cli_layer);
-
-        let merged =
-            ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
-        let actual = merged
-            .format
-            .clone()
-            .unwrap_or_else(|| String::from("human"));
+        let (_dir, root) = temp_dir();
+        let mut argv = vec![
+            String::from("mdast-check"),
+            String::from("validate"),
+            String::from("--document"),
+            String::from("a.md"),
+            String::from("--schema=/abs/s.json"),
+        ];
+        let mut env = MapEnv::new().with_current_dir(&root);
+        if let Some(value) = file_value {
+            let config = write_config(
+                &root,
+                "c.toml",
+                &format!("[cmds.validate]\nformat = \"{value}\"\n"),
+            );
+            argv.push(String::from("--config"));
+            argv.push(config.to_string());
+        }
+        if let Some(value) = env_value {
+            env = env.with_var("MDAST_CHECK_CMDS_VALIDATE_FORMAT", value);
+        }
+        if let Some(value) = cli_value {
+            argv.push(format!("--format={value}"));
+        }
+        let validate_args = parse_validate_args(argv);
+        let resolved = resolve(
+            &validate_args,
+            &Sources {
+                env: &env,
+                scan: &env,
+            },
+        )
+        .expect("the layers resolve");
+        let actual = resolved.report.format.as_str();
         let file_pairs: Vec<(String, String)> = file_value.map_or_else(Vec::new, |value| {
             vec![(String::from("format"), value.to_owned())]
         });
@@ -66,7 +75,7 @@ fn precedence_matches_oracle() {
         });
         assert_eq!(
             actual,
-            oracle(&file_pairs, &env_pairs, &cli_pairs),
+            oracle(&file_pairs, &env_pairs, &cli_pairs).as_str(),
             "merge must match the oracle for file={file_value:?} env={env_value:?} cli={cli_value:?}"
         );
     }
@@ -75,18 +84,28 @@ fn precedence_matches_oracle() {
 /// A file `true` survives when the environment and command line are silent.
 #[test]
 fn absent_layers_do_not_override_a_file_boolean() {
-    let mut composer = MergeComposer::new();
-    composer.push_defaults(defaults_layer());
-    composer.push_file(
-        ortho_config::serde_json::json!({ "quiet": true }),
-        Some(camino::Utf8PathBuf::from("c.toml")),
-    );
-    composer.push_environment(ortho_config::serde_json::json!({}));
-    composer.push_cli(ortho_config::serde_json::json!({}));
-    let merged = ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
-    assert_eq!(
-        merged.quiet,
-        Some(true),
+    let (_dir, root) = temp_dir();
+    let config = write_config(&root, "c.toml", "[cmds.validate]\nquiet = true\n");
+    let validate_args = parse_validate_args(vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--schema=/abs/s.json"),
+        String::from("--config"),
+        config.to_string(),
+    ]);
+    let env = MapEnv::new().with_current_dir(&root);
+    let resolved = resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+        },
+    )
+    .expect("the configuration resolves");
+    assert!(
+        resolved.report.quiet,
         "an absent flag must not override a file's true"
     );
 }

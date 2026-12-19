@@ -92,7 +92,7 @@ text if a placeable is missing. The variables in this release are:
 | `{ $key }`               | The flag, key, or variable that holds a bad value |
 | `{ $value }`             | The offending value, verbatim                     |
 | `{ $path }`              | A configuration-file path, verbatim               |
-| `{ $detail }`            | A parser's own error detail, verbatim             |
+| `{ $chain }`             | An `extends` cycle chain, verbatim                |
 | `{ $variable }`          | An environment-variable name, verbatim            |
 | `{ $argument }`          | A command-line argument, verbatim (parser text)   |
 | `{ $valid_subcommands }` | The accepted subcommands                          |
@@ -105,7 +105,9 @@ move a placeable within the sentence to suit natural grammar. Do not add a
 placeable the source does not use, and do not remove one.
 
 Values are inserted verbatim: no isolating marks, no number formatting. A path
-or flag name therefore appears exactly as the user wrote it.
+or flag name therefore appears exactly as the user wrote it. Parser error text
+is not a placeable: each failure has its own message identifier so translators
+can render the condition in their own language.
 
 ## 6. Plural forms
 

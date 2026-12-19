@@ -55,8 +55,13 @@ const SUFFIXES: [(&str, &str); 6] = [
 pub(crate) fn layer(scan: &dyn ScanEnvSource) -> Result<Value, InvocationError> {
     let mut table = Map::new();
     for (raw_name, value) in scan.scan() {
-        let Some(name) = raw_name.to_str() else {
+        if !raw_name.as_encoded_bytes().starts_with(PREFIX.as_bytes()) {
             continue;
+        }
+        let Some(name) = raw_name.to_str() else {
+            return Err(InvocationError::EnvUnknownVariable {
+                variable: raw_name.to_string_lossy().into_owned(),
+            });
         };
         let Some(suffix) = name.strip_prefix(PREFIX) else {
             continue;

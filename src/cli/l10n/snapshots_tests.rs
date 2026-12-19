@@ -22,7 +22,6 @@ fn render_all(localizer: &dyn ortho_config::Localizer, message: MessageId) -> St
             ("key", "schema"),
             ("value", "x"),
             ("path", "c.toml"),
-            ("detail", "why"),
             ("variable", "VAR"),
             ("chain", "a -> b"),
             ("argument", "--document <PATH>"),

@@ -39,6 +39,8 @@ use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 use crate::cli::values::{ParsedValue, check_format, check_schema, check_schema_format};
 
+use super::file_error;
+
 /// One checked configuration-file layer, ready to push.
 pub(crate) struct FileLayer {
     /// The `cmds.validate` table with absent keys omitted and `schema` rebased.
@@ -64,23 +66,19 @@ pub(crate) fn layers(
         return Ok(Vec::new());
     };
     let path = absolute_config_path(config_path, env)?;
-    let chain =
-        load_config_file_as_chain(path.as_std_path()).map_err(|error| InvocationError::Config {
-            path: config_path.to_owned(),
-            message: file_error_message(&error),
-            detail: Some(error.to_string()),
-        })?;
+    let chain = load_config_file_as_chain(path.as_std_path())
+        .map_err(|error| file_error::load_error(config_path, &error))?;
     let Some(loaded_chain) = chain else {
         return Err(InvocationError::Config {
             path: config_path.to_owned(),
             message: MessageId::ConfigFileMissing,
-            detail: None,
+            chain: None,
         });
     };
     loaded_chain
         .values
         .into_iter()
-        .map(|(value, file_path)| check_file(value, file_path))
+        .map(|(value, file_path)| check_file(&value, file_path))
         .collect()
 }
 
@@ -90,84 +88,33 @@ fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf
     if path.is_absolute() {
         return Ok(path.to_owned());
     }
-    let current = env.current_dir().map_err(|error| InvocationError::Config {
+    let current = env.current_dir().map_err(|_| InvocationError::Config {
         path: config.to_owned(),
-        message: MessageId::ConfigFileMissing,
-        detail: Some(error.to_string()),
+        message: MessageId::ConfigPathUnresolved,
+        chain: None,
     })?;
     Utf8PathBuf::from_path_buf(current)
         .map(|dir| dir.join(path))
-        .map_err(|_| InvocationError::EnvNonUtf8 {
-            variable: String::from("(working directory)"),
+        .map_err(|_| InvocationError::Config {
+            path: config.to_owned(),
+            message: MessageId::ConfigWorkingDirectoryNonUtf8,
+            chain: None,
         })
 }
 
-/// Chooses the catalogue message for a file-loading error.
-fn file_error_message(error: &ortho_config::OrthoError) -> MessageId {
-    match error {
-        ortho_config::OrthoError::CyclicExtends { .. } => MessageId::ConfigExtendsCycle,
-        ortho_config::OrthoError::File { source, .. } if is_not_found(source.as_ref()) => {
-            MessageId::ConfigFileMissing
-        }
-        ortho_config::OrthoError::File { source, .. } if is_not_regular(source.as_ref()) => {
-            MessageId::ConfigFileNotRegular
-        }
-        _ => MessageId::ConfigFileMalformed,
-    }
-}
-
-/// Reports whether an error is a "file not found" I/O failure.
-fn is_not_found(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
-    error
-        .downcast_ref::<std::io::Error>()
-        .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
-}
-
-/// Reports whether an error is the loader's "not a regular file" rejection.
-fn is_not_regular(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
-    error.downcast_ref::<std::io::Error>().is_some_and(|io| {
-        io.kind() == std::io::ErrorKind::InvalidInput
-            && io.to_string().contains("not a regular file")
-    })
-}
-
 /// Checks one file's value and reduces it to its `cmds.validate` table.
-pub(super) fn check_file(value: Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
-    let root: StrictRoot = ortho_config::serde_json::from_value(value)
-        .map_err(|error| file_parse_error(&path, &error))?;
-    let table = root
-        .cmds
-        .and_then(|cmds| cmds.validate)
-        .map_or_else(Map::new, StrictValidate::into_value);
-    let checked = check_values(table, &path)?;
+pub(super) fn check_file(value: &Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
+    let root: StrictRoot = ortho_config::serde_json::from_value(value.clone())
+        .map_err(|_| file_error::parse_error(&path, value))?;
+    let checked = match root.cmds.and_then(|cmds| cmds.validate) {
+        Some(parsed) => check_values(&parsed, &path)?,
+        None => Map::new(),
+    };
     let canonical = canonical_dir(&path);
     Ok(FileLayer {
         value: Value::Object(rebase_schema(checked, &canonical)),
         path,
     })
-}
-
-/// Maps a `serde` rejection to an unknown-key or malformed-file error.
-fn file_parse_error(path: &Utf8Path, error: &ortho_config::serde_json::Error) -> InvocationError {
-    if let Some(key) = unknown_field(error) {
-        return InvocationError::ConfigUnknownKey {
-            path: path.to_string(),
-            key,
-        };
-    }
-    InvocationError::Config {
-        path: path.to_string(),
-        message: MessageId::ConfigFileMalformed,
-        detail: Some(error.to_string()),
-    }
-}
-
-/// Returns the unknown-field name when `serde` rejected an unknown key.
-fn unknown_field(error: &ortho_config::serde_json::Error) -> Option<String> {
-    let text = error.to_string();
-    let (_, rest) = text.split_once("unknown field `")?;
-    let (key, _) = rest.split_once('`')?;
-    Some(key.to_owned())
 }
 
 /// Returns the canonical directory of a file, or the file's own directory.
@@ -264,15 +211,9 @@ fn into_json<T>(parsed: ParsedValue<T>, convert: impl FnOnce(T) -> Value) -> Par
 /// Each key is checked by the same function the command line and the
 /// environment use, so a spelling accepted in one source is accepted in all.
 fn check_values(
-    table: Map<String, Value>,
+    parsed: &StrictValidate,
     path: &Utf8Path,
 ) -> Result<Map<String, Value>, InvocationError> {
-    let parsed: StrictValidate = ortho_config::serde_json::from_value(Value::Object(table))
-        .map_err(|error| InvocationError::Config {
-            path: path.to_string(),
-            message: MessageId::ConfigFileMalformed,
-            detail: Some(error.to_string()),
-        })?;
     let mut checked = CheckedTable::new(path);
     checked.insert_string("schema", parsed.schema.as_deref(), |raw| {
         into_json(check_schema(raw), |value| Value::String(value.to_owned()))
@@ -287,7 +228,7 @@ fn check_values(
             Value::String(value.as_str().to_owned())
         })
     })?;
-    check_max_errors(&parsed, path, &mut checked.values)?;
+    check_max_errors(parsed, path, &mut checked.values)?;
     checked.insert_value("fail_fast", parsed.fail_fast.map(Value::Bool));
     checked.insert_value("quiet", parsed.quiet.map(Value::Bool));
     Ok(checked.values)
@@ -367,30 +308,4 @@ struct StrictValidate {
     /// Quiet flag.
     #[serde(default)]
     quiet: Option<bool>,
-}
-
-impl StrictValidate {
-    /// Reduces the table to a map containing only the keys that were present.
-    fn into_value(self) -> Map<String, Value> {
-        let mut table = Map::new();
-        if let Some(schema) = self.schema {
-            table.insert("schema".to_owned(), Value::String(schema));
-        }
-        if let Some(schema_format) = self.schema_format {
-            table.insert("schema_format".to_owned(), Value::String(schema_format));
-        }
-        if let Some(format) = self.format {
-            table.insert("format".to_owned(), Value::String(format));
-        }
-        if let Some(fail_fast) = self.fail_fast {
-            table.insert("fail_fast".to_owned(), Value::Bool(fail_fast));
-        }
-        if let Some(max_errors) = self.max_errors {
-            table.insert("max_errors".to_owned(), Value::from(max_errors));
-        }
-        if let Some(quiet) = self.quiet {
-            table.insert("quiet".to_owned(), Value::Bool(quiet));
-        }
-        table
-    }
 }

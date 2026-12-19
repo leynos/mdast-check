@@ -268,8 +268,9 @@ silent gap. Change all of:
 
 1. `cli::config::ValidateConfig` (the merged struct) and
    `cli::args::ValidateArgs` (the flag);
-2. the strict file struct `cli::config::file::StrictValidate` and its
-   `into_value`;
+2. the strict file struct `cli::config::file::StrictValidate` and the
+   expected-type table in `cli::config::file_error`, which names a wrongly
+   typed key in localized diagnostics;
 3. the environment suffix in `cli::config::env::SUFFIXES`;
 4. the shared check in `cli::values`, if the key needs one;
 5. the required-identifier and presence tests in `cli::config::tests_*`;

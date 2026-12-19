@@ -208,16 +208,6 @@ fn configuration_file_with_schema(world: &mut World, path: Quoted, schema: Quote
     ));
 }
 
-#[given("a configuration file {path} with format {format}")]
-fn configuration_file_with_format(world: &mut World, path: Quoted, format: Quoted) {
-    let path_text = path.into_inner();
-    let format_text = format.into_inner();
-    world.config_file = Some((
-        path_text,
-        format!("[cmds.validate]\nformat = \"{format_text}\"\n"),
-    ));
-}
-
 #[given("a configuration file {path} with fail_fast {value}")]
 fn configuration_file_with_fail_fast(world: &mut World, path: Quoted, value: bool) {
     let path_text = path.into_inner();

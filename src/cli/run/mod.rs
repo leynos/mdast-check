@@ -62,6 +62,8 @@ mod tests_env;
 #[cfg(test)]
 mod tests_io;
 #[cfg(test)]
+mod tests_localized;
+#[cfg(test)]
 mod tests_property;
 
 /// Where a run writes its two streams.
@@ -297,7 +299,7 @@ fn validate_and_report(
         }
     };
     let outcome = pipeline_outcome(context.pipeline, &resolved);
-    report(outcome, context, localizer)
+    report(outcome, &resolved.report, context, localizer)
 }
 
 /// Calls the pipeline and maps its result to an outcome.
@@ -311,11 +313,13 @@ fn pipeline_outcome(pipeline: &dyn ValidationPipeline, resolved: &config::Resolv
 
 /// The single reporting point for a pipeline outcome.
 ///
-/// Later roadmap items (2.1.2, 2.2.1, 2.2.2) extend this function to render
-/// diagnostics, honour `--quiet`, `--fail-fast`, and `--max-errors`, and emit
-/// the JSON envelope. Today it only reports the placeholder failure.
+/// The resolved [`crate::app::settings::ReportOptions`] are passed here so
+/// later roadmap items (2.1.2, 2.2.1, 2.2.2) can render diagnostics, honour
+/// `--quiet`, `--fail-fast`, and `--max-errors`, and emit the JSON envelope.
+/// Today the placeholder failure is reported regardless of those options.
 fn report(
     outcome: RunOutcome,
+    _report_options: &crate::app::settings::ReportOptions,
     context: &mut RunContext<'_>,
     localizer: &dyn ortho_config::Localizer,
 ) -> RunOutcome {

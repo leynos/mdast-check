@@ -4,7 +4,7 @@
 //! line, the environment, and a configuration file, and a rejection must carry
 //! the same catalogue message everywhere. The file source is exercised only
 //! for values TOML can represent: TOML has no string spelling for booleans, so
-//! a non-boolean TOML value is a malformed-file error, not a value-check error.
+//! a non-boolean TOML value is a wrong-type file error, not a value check.
 
 use camino::Utf8Path;
 use ortho_config::MapEnv;
@@ -199,4 +199,61 @@ fn non_utf8_environment_value_is_rejected() {
         panic!("expected an EnvNonUtf8 error, got {error:?}");
     };
     assert_eq!(variable, name, "the error must name the variable");
+}
+
+/// A raw scan source for testing non-UTF-8 variable names on Unix.
+#[cfg(unix)]
+#[derive(Debug)]
+struct RawScanEnv(Vec<(std::ffi::OsString, std::ffi::OsString)>);
+
+/// Returns the captured variables unchanged, including non-UTF-8 names.
+#[cfg(unix)]
+impl ortho_config::ScanEnvSource for RawScanEnv {
+    fn scan(&self) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+        self.0.clone()
+    }
+}
+
+/// A non-UTF-8 name under the exact prefix is rejected as an unknown variable.
+#[cfg(unix)]
+#[test]
+fn non_utf8_environment_name_under_prefix_is_rejected() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let mut name = super::env::PREFIX.as_bytes().to_vec();
+    name.push(0xff);
+    let scan = RawScanEnv(vec![(OsString::from_vec(name), OsString::from("true"))]);
+    let error =
+        super::env::layer(&scan).expect_err("a non-UTF-8 name under the prefix is rejected");
+    let InvocationError::EnvUnknownVariable { variable } = &error else {
+        panic!("expected an EnvUnknownVariable error, got {error:?}");
+    };
+    assert!(
+        variable.starts_with(super::env::PREFIX),
+        "the error must name the prefixed variable, got {variable:?}"
+    );
+    assert!(
+        variable.contains('\u{FFFD}'),
+        "the invalid byte must be shown lossily, got {variable:?}"
+    );
+}
+
+/// A non-UTF-8 name outside the prefix is ignored.
+#[cfg(unix)]
+#[test]
+fn non_utf8_environment_name_outside_prefix_is_ignored() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    let scan = RawScanEnv(vec![(
+        OsString::from_vec(vec![0xff, b'X']),
+        OsString::from("true"),
+    )]);
+    let layer = super::env::layer(&scan).expect("an unrelated name is ignored");
+    assert_eq!(
+        layer,
+        ortho_config::serde_json::json!({}),
+        "a non-UTF-8 name outside the prefix must not enter the layer"
+    );
 }

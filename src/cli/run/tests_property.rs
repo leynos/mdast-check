@@ -13,7 +13,8 @@ use ortho_config::MapEnv;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use super::tests::{RecordingPipeline, pseudo_catalogues, run_args};
+use super::tests::{RecordingPipeline, run_args};
+use super::tests_localized::pseudo_catalogues;
 use super::{RunContext, Streams, run};
 use crate::cli::args::Cli;
 use crate::cli::l10n::Catalogues;

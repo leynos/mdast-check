@@ -75,6 +75,24 @@ pub enum MessageId {
     ConfigFileNotRegular,
     /// A configuration file could not be parsed.
     ConfigFileMalformed,
+    /// A configuration file uses a format this build does not support.
+    ConfigFileUnsupportedFormat,
+    /// A configuration file could not be read.
+    ConfigFileUnreadable,
+    /// A configuration value has the wrong type.
+    ConfigExpectedString,
+    /// A configuration value has the wrong type.
+    ConfigExpectedBoolean,
+    /// A configuration value has the wrong type.
+    ConfigExpectedInteger,
+    /// A configuration value has the wrong type.
+    ConfigExpectedTable,
+    /// A relative configuration path could not be resolved.
+    ConfigPathUnresolved,
+    /// The working directory is not valid UTF-8.
+    ConfigWorkingDirectoryNonUtf8,
+    /// Configuration layers could not be combined.
+    ConfigMergeFailed,
     /// A configuration file defines an unknown key.
     ConfigFileUnknownKey,
     /// A configuration file's `extends` chain forms a cycle.
@@ -101,7 +119,7 @@ pub enum MessageId {
 
 impl MessageId {
     /// Every identifier, so tests can check callers against it.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 32] = [
         Self::ValueEmpty,
         Self::ValueSchemaDashReserved,
         Self::ValueInvalidFormat,
@@ -114,6 +132,15 @@ impl MessageId {
         Self::ConfigFileMissing,
         Self::ConfigFileNotRegular,
         Self::ConfigFileMalformed,
+        Self::ConfigFileUnsupportedFormat,
+        Self::ConfigFileUnreadable,
+        Self::ConfigExpectedString,
+        Self::ConfigExpectedBoolean,
+        Self::ConfigExpectedInteger,
+        Self::ConfigExpectedTable,
+        Self::ConfigPathUnresolved,
+        Self::ConfigWorkingDirectoryNonUtf8,
+        Self::ConfigMergeFailed,
         Self::ConfigFileUnknownKey,
         Self::ConfigExtendsCycle,
         Self::EnvUnknownVariable,
@@ -152,6 +179,17 @@ impl MessageId {
             Self::ConfigFileMissing => "mdast-check-msg-config-file-missing",
             Self::ConfigFileNotRegular => "mdast-check-msg-config-not-regular",
             Self::ConfigFileMalformed => "mdast-check-msg-config-malformed",
+            Self::ConfigFileUnsupportedFormat => "mdast-check-msg-config-unsupported-format",
+            Self::ConfigFileUnreadable => "mdast-check-msg-config-unreadable",
+            Self::ConfigExpectedString => "mdast-check-msg-config-expected-string",
+            Self::ConfigExpectedBoolean => "mdast-check-msg-config-expected-boolean",
+            Self::ConfigExpectedInteger => "mdast-check-msg-config-expected-integer",
+            Self::ConfigExpectedTable => "mdast-check-msg-config-expected-table",
+            Self::ConfigPathUnresolved => "mdast-check-msg-config-path-unresolved",
+            Self::ConfigWorkingDirectoryNonUtf8 => {
+                "mdast-check-msg-config-working-directory-non-utf8"
+            }
+            Self::ConfigMergeFailed => "mdast-check-msg-config-merge-failed",
             Self::ConfigFileUnknownKey => "mdast-check-msg-config-unknown-key",
             Self::ConfigExtendsCycle => "mdast-check-msg-config-extends-cycle",
             Self::EnvUnknownVariable => "mdast-check-msg-env-unknown-variable",

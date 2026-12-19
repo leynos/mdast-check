@@ -11,12 +11,11 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use ortho_config::MapEnv;
-use ortho_config::declarative::MergeComposer;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use super::tests_fixtures::parse_validate_args;
-use super::{ValidateConfig, defaults_layer};
+use super::{Sources, ValidateConfig, resolve_layers};
 use crate::cli::values::{
     ParsedValue, check_boolean, check_format, check_positive, check_schema, check_schema_format,
 };
@@ -239,25 +238,26 @@ fn actual_value(merged: &ValidateConfig, key: &str) -> Option<String> {
     }
 }
 
-/// Checks one row against the oracle using the real layers and merge.
+/// Checks one row against the oracle using production layer composition.
 fn check_row(row: &Row) {
     let mut inputs = RowInputs::new();
     for (key, class) in KEYS.iter().zip(row.iter()) {
         inputs.add_key(key, *class);
     }
-    let mut composer = MergeComposer::new();
-    composer.push_defaults(defaults_layer());
     let file_value: ortho_config::serde_json::Value =
         ortho_config::toml::from_str(&inputs.toml).expect("the in-memory TOML parses");
-    let layer = super::file::check_file(file_value, camino::Utf8PathBuf::from("c.toml"))
+    let layer = super::file::check_file(&file_value, camino::Utf8PathBuf::from("c.toml"))
         .expect("the file layer passes the real check");
-    composer.push_file(layer.value, Some(layer.path));
-    composer
-        .push_environment(super::env::layer(&inputs.env).expect("the environment layer builds"));
     let validate_args = parse_validate_args(inputs.argv);
-    composer.push_cli(super::cli_layer(&validate_args).expect("the command-line layer builds"));
-
-    let merged = ValidateConfig::merge_from_layers(composer.layers()).expect("the layers merge");
+    let merged = resolve_layers(
+        &validate_args,
+        vec![layer],
+        &Sources {
+            env: &inputs.env,
+            scan: &inputs.env,
+        },
+    )
+    .expect("production composition merges the layers");
     for (key, class) in KEYS.iter().zip(row.iter()) {
         let expected = expected_value(key, *class).or_else(|| default_value(key));
         let actual = actual_value(&merged, key);

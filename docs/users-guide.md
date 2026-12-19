@@ -70,7 +70,8 @@ The `[cmds.validate]` table accepts exactly these keys: `schema`,
 `schema_format`, `format`, `fail_fast`, `max_errors`, and `quiet`. An unknown
 key is an error, not a warning, and the message names the key and the file. A
 key in the wrong table, such as a top-level `schema` or a `[cmds.lint]` table,
-is an error for the same reason.
+is an error for the same reason. A key with the wrong TOML type, such as
+`fail_fast = "yes"`, is also an error that names the key and the file.
 
 A relative `schema` is resolved against the directory of the configuration file
 that sets it, so the file above finds `schemas/article.json` beside itself.
@@ -135,10 +136,12 @@ message lists the accepted spellings.
 
 A variable with the exact prefix but an unknown suffix, such as
 `MDAST_CHECK_CMDS_VALIDATE_FAILFAST`, is an error that names the variable and
-lists the accepted names. This catches a misspelling at once, at the cost of
-tolerating no version skew: an older binary meeting a variable added in a later
-release reports an error. A variable that does not carry the exact prefix,
-including a lower-case one, is ignored.
+lists the accepted names. A variable in this namespace whose name or value is
+not valid UTF-8 is also rejected with a message naming the variable. This
+catches a misspelling at once, at the cost of tolerating no version skew: an
+older binary meeting a variable added in a later release reports an error. A
+variable that does not carry the exact prefix, including a lower-case one, is
+ignored.
 
 ## Override for one run
 

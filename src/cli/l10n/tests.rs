@@ -17,7 +17,6 @@ fn render_all(localizer: &dyn ortho_config::Localizer, message: MessageId) -> St
             ("key", "schema"),
             ("value", "x"),
             ("path", "c.toml"),
-            ("detail", "why"),
             ("variable", "VAR"),
             ("chain", "a -> b"),
             ("argument", "--document <PATH>"),
@@ -227,6 +226,8 @@ fn pseudo_locale_help_contains_no_english_clap_text() {
             "Options:",
             "Commands:",
             "Print help",
+            "Print this message",
+            "help of the given subcommand",
             "Print version",
         ] {
             assert!(

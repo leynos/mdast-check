@@ -51,10 +51,18 @@ Feature: Validate command invocation
 
   Scenario: The environment overrides the configuration file
     Given a validation pipeline that reports the document valid
-    And a configuration file "mdast-check.toml" with format "human"
-    And the environment variable "MDAST_CHECK_CMDS_VALIDATE_FORMAT" is "json"
-    When the user runs "validate --document a.md --schema /abs/s.json --config mdast-check.toml"
-    Then the pipeline was called once
+    And a configuration file "mdast-check.toml" with schema "/abs/from-file.json"
+    And the environment variable "MDAST_CHECK_CMDS_VALIDATE_SCHEMA" is "/abs/from-env.json"
+    When the user runs "validate --document a.md --config mdast-check.toml"
+    Then the exit code is 0
+    And the pipeline received a schema path ending in "/abs/from-env.json"
+
+  Scenario: The command line overrides the environment
+    Given a validation pipeline that reports the document valid
+    And the environment variable "MDAST_CHECK_CMDS_VALIDATE_SCHEMA" is "/abs/from-env.json"
+    When the user runs "validate --document a.md --schema /abs/from-cli.json"
+    Then the exit code is 0
+    And the pipeline received a schema path ending in "/abs/from-cli.json"
 
   Scenario: A configured boolean can be switched off for one run
     Given a validation pipeline that reports the document valid

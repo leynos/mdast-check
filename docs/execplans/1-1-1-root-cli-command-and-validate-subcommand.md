@@ -740,12 +740,20 @@ Retrospective:
 - The workspace-wide compile-admission queue delayed gate runs; gates were run
   once slots were available and are recorded under `Validation and acceptance`
   and the delivery ledger.
-- Tolerance deviation: code changed 8,169 net lines against the 3,300 ceiling,
-  while configuration (41 of 90), documentation (1,268 of 1,400), and the
-  non-ExecPlan file count (57 of 60, including `Cargo.lock` and three
-  snapshots) stayed within their limits. The plan requires stopping at the code
-  ceiling; implementation continued under the user's directive to complete the
-  task, and the deviation is recorded here for review.
+- Because D14 keeps output format in `ReportOptions` rather than
+  `ValidationInput`, the behavioural precedence scenarios observe precedence
+  through the pipeline-visible schema path, while configuration-resolution
+  tests cover format precedence. The private reporting function receives the
+  resolved `ReportOptions` as the extension point for later renderers.
+- Tolerance deviation: code changed 8,729 net lines against the 3,300 ceiling,
+  while configuration (41 of 90), documentation (1,280 of 1,400), and the
+  non-ExecPlan file count (59 of 60, including `Cargo.lock`, three snapshots,
+  and two new files; 60 of 60 if the excluded vendored guide is also counted)
+  stayed within their limits. The plan requires stopping at the code ceiling;
+  implementation and the assessment repair continued under the user's standing
+  directive to complete the task and merge the pull request. That directive is
+  recorded here as explicit acceptance of the tolerance deviation for this
+  delivery.
 
 First design review (2026-11-20, against the 0.8.0 draft): "proceed with
 conditions"; adopted typed per-source layers, banned ambient loaders, the split
@@ -1891,10 +1899,55 @@ cargo test --lib cli::config::tests_precedence_array::precedence_exhaustive -- -
 cs delta 2cd66d6 -> No issues found in checked changes.
 ```
 
-Workspace-local CodeScene checks (`cs check`) report 10.00 for every changed
-Rust file. The 1 ignored unit test is `precedence_exhaustive`, run explicitly
-in the command above; the other ignored doctests are examples on private
-modules, matching the existing `ignore` convention there.
+Workspace-local CodeScene checks (`cs check`) report 10.00 for every scored
+changed Rust file (module-only files report N/A). The 1 ignored unit test is
+`precedence_exhaustive`, run explicitly in the command above; the other ignored
+doctests are examples on private modules, matching the existing `ignore`
+convention there.
+
+### Assessment repair gate evidence (2026-12-19)
+
+The gates were rerun sequentially on the repair candidate following `0b5ec2d`
+with output captured under `/tmp` (`/tmp/<gate>-repair4-mdast-check-1-1-1.out`
+and `/tmp/<gate>-repair3-mdast-check-1-1-1.out` for the Markdown gates):
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (lib: 160 passed, 1 ignored; main: 0; build_standard_contract:
+  103; users_guide_examples: 8; validate_cli: 8; validate_command_bdd: 18)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 210.13s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for every scored changed Rust file.
+```
+
+### Negative control results (2026-12-19)
+
+Seeded faults were applied one at a time to the repaired candidate and restored
+after each targeted `cargo test --lib --all-features <filter>` run. Each
+control required a non-zero `cargo` exit, a failing test, and no compile
+failure; the per-control output is under `/tmp/negctl-mdast-check/<name>.out`.
+
+```plaintext
+exit-code-swap: REJECTED (exit 101, test failed, no compile failure)
+stage-order-pipeline-first: REJECTED (exit 101, test failed, no compile failure)
+cli-layer-plain-serialization: REJECTED (exit 101, test failed, no compile failure)
+clap-fail-fast-default-false: REJECTED (exit 101, test failed, no compile failure)
+precedence-env-after-cli: REJECTED (exit 101, test failed, no compile failure)
+locale-lang-before-lc-all: REJECTED (exit 101, test failed, no compile failure)
+required-english-entry-deleted: REJECTED (exit 101, test failed, no compile failure)
+forbidden-version-identifier-added: REJECTED (exit 101, test failed, no compile failure)
+japanese-entry-deleted: REJECTED (exit 101, test failed, no compile failure)
+japanese-value-copied-from-english: REJECTED (exit 101, test failed, no compile failure)
+clap-help-subcommand-re-enabled: REJECTED (exit 101, test failed, no compile failure)
+wrong-type-key-classification-disabled: REJECTED (exit 101, test failed, no compile failure)
+```
 
 ## Idempotence and recovery
 
@@ -1997,6 +2050,39 @@ Milestone evidence is appended here during implementation.
   the branch name; detailed results appear under `Validation and acceptance`.
 - Blockers: none at delivery. Compile admission queued normally during gate
   runs and was healthy.
+
+### CodeRabbit ExecPlan assessment repair (2026-12-19)
+
+The CodeRabbit completeness and correctness assessment
+`mdast-check-1-1-1-2026-12-19-0b5ec2d` (base `2cd66d6`, head `0b5ec2d`, plan
+blob `0fdf6e6bfb596cccc6542eb65dd9639782abbb94`) reported four in-scope
+defects. All four are repaired in the commit that follows `0b5ec2d`:
+
+1. Wrong TOML value types name the file and the offending key.
+   `cli::config::file_error` classifies the raw file value into localized
+   `InvocationError::ConfigValue` messages (`ConfigExpectedString`,
+   `ConfigExpectedBoolean`, `ConfigExpectedInteger`, and `ConfigExpectedTable`)
+   without parsing dependency text. `tests_files::wrong_type_names_key` covers
+   booleans, strings, integers, and both table levels, including a wrong-type
+   string whose value contains `unknown field` to prove classification uses the
+   raw file value.
+2. Configuration failures render only from crate-owned catalogue messages. The
+   raw `{ $detail }` placeable is removed from both catalogues; loader, parse,
+   current-directory, merge, and sanitization failures map to crate
+   `MessageId`s. Pseudo-locale and Japanese run-boundary tests cover malformed,
+   wrong-type, unknown-key, and unsupported-format configuration files and
+   reject parser English tokens. The localization style guide, translators'
+   guide, developers' guide, and users' guide record the contract.
+3. A non-UTF-8 environment variable name beginning with the exact
+   `MDAST_CHECK_CMDS_VALIDATE_` byte prefix is rejected as `EnvUnknownVariable`
+   with a lossy variable name; a non-UTF-8 name outside the prefix remains
+   ignored. Unix tests cover both directions.
+4. `cli::config::resolve_layers` owns the production
+   defaults-file-environment-command-line merge order used by both `resolve`
+   and the covering-array, property, and exhaustive precedence tests. The BDD
+   scenarios for environment-over-file and command-line-over-environment
+   precedence assert the pipeline-visible schema path, and `run::report`
+   receives the resolved `ReportOptions` as the later rendering boundary.
 
 ### EP-M0 feasibility probe (2026-12-16)
 

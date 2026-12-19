@@ -40,15 +40,24 @@ pub(crate) enum InvocationError {
     MissingDocument,
     /// No source supplied a schema.
     MissingSchema,
-    /// A configuration file could not be read or parsed.
+    /// A configuration operation failed with a message that needs at most the
+    /// file path and an `extends` cycle chain.
     Config {
-        /// The file's path, as the user named it.
+        /// The file's path, as the user named it or as the loader resolved it.
         path: String,
         /// The catalogue message explaining the failure.
         message: MessageId,
-        /// Extra detail for messages that interpolate one, such as the parse
-        /// error text.
-        detail: Option<String>,
+        /// The cycle chain when `message` is [`MessageId::ConfigExtendsCycle`].
+        chain: Option<String>,
+    },
+    /// A configuration file supplied a value of the wrong TOML type.
+    ConfigValue {
+        /// The file's path.
+        path: String,
+        /// The key whose value has the wrong type.
+        key: String,
+        /// The catalogue message naming the expected type.
+        message: MessageId,
     },
     /// A configuration file defined a key the schema does not accept.
     ConfigUnknownKey {
@@ -57,6 +66,8 @@ pub(crate) enum InvocationError {
         /// The offending key.
         key: String,
     },
+    /// Configuration layers could not be combined.
+    ConfigMergeFailed,
     /// An environment variable carries the configuration prefix but an
     /// unrecognized suffix.
     EnvUnknownVariable {
@@ -110,10 +121,13 @@ impl InvocationError {
     pub(crate) const fn message(&self) -> Option<MessageId> {
         match self {
             Self::Usage(_) => None,
-            Self::Value { message, .. } | Self::Config { message, .. } => Some(*message),
+            Self::Value { message, .. }
+            | Self::Config { message, .. }
+            | Self::ConfigValue { message, .. } => Some(*message),
             Self::MissingDocument => Some(MessageId::MissingDocument),
             Self::MissingSchema => Some(MessageId::MissingSchema),
             Self::ConfigUnknownKey { .. } => Some(MessageId::ConfigFileUnknownKey),
+            Self::ConfigMergeFailed => Some(MessageId::ConfigMergeFailed),
             Self::EnvUnknownVariable { .. } => Some(MessageId::EnvUnknownVariable),
             Self::EnvNonUtf8 { .. } => Some(MessageId::EnvNonUtf8),
         }
@@ -137,26 +151,18 @@ impl InvocationError {
     #[must_use]
     pub(crate) fn arguments(&self) -> Vec<(&'static str, String)> {
         match self {
-            Self::Usage(_) | Self::MissingDocument | Self::MissingSchema => Vec::new(),
+            Self::Usage(_)
+            | Self::MissingDocument
+            | Self::MissingSchema
+            | Self::ConfigMergeFailed => Vec::new(),
             Self::Value { key, value, .. } => {
                 vec![("key", key.clone()), ("value", value.clone())]
             }
-            Self::Config {
-                path,
-                message,
-                detail,
-            } => detail.as_ref().map_or_else(
+            Self::Config { path, chain, .. } => chain.as_ref().map_or_else(
                 || vec![("path", path.clone())],
-                |detail_text| {
-                    let name = if *message == MessageId::ConfigExtendsCycle {
-                        "chain"
-                    } else {
-                        "detail"
-                    };
-                    vec![("path", path.clone()), (name, detail_text.clone())]
-                },
+                |cycle| vec![("path", path.clone()), ("chain", cycle.clone())],
             ),
-            Self::ConfigUnknownKey { path, key } => {
+            Self::ConfigValue { path, key, .. } | Self::ConfigUnknownKey { path, key } => {
                 vec![("path", path.clone()), ("key", key.clone())]
             }
             Self::EnvUnknownVariable { variable } | Self::EnvNonUtf8 { variable } => {
@@ -212,7 +218,7 @@ mod tests {
         let error = InvocationError::Config {
             path: "a.toml".to_owned(),
             message: MessageId::ConfigExtendsCycle,
-            detail: Some("a.toml -> b.toml -> a.toml".to_owned()),
+            chain: Some("a.toml -> b.toml -> a.toml".to_owned()),
         };
         assert_eq!(
             error.arguments(),
@@ -224,32 +230,37 @@ mod tests {
         );
     }
 
-    /// A configuration error omits the detail when it has none.
+    /// A configuration error interpolates only the path when it has no chain.
     #[test]
-    fn config_error_arguments_depend_on_detail() {
-        let without = InvocationError::Config {
+    fn config_error_without_chain_interpolates_only_path() {
+        let error = InvocationError::Config {
             path: "c.toml".to_owned(),
             message: MessageId::ConfigFileMissing,
-            detail: None,
+            chain: None,
         };
         assert_eq!(
-            without.arguments(),
+            error.arguments(),
             vec![("path", "c.toml".to_owned())],
-            "a detail-free message interpolates only the path"
+            "a chain-free message interpolates only the path"
         );
+    }
 
-        let with = InvocationError::Config {
+    /// A wrong-type error names the file and the offending key.
+    #[test]
+    fn config_value_arguments_name_path_and_key() {
+        let error = InvocationError::ConfigValue {
             path: "c.toml".to_owned(),
-            message: MessageId::ConfigFileMalformed,
-            detail: Some("expected `=`".to_owned()),
+            key: "fail_fast".to_owned(),
+            message: MessageId::ConfigExpectedBoolean,
         };
+        assert_eq!(error.message(), Some(MessageId::ConfigExpectedBoolean));
         assert_eq!(
-            with.arguments(),
+            error.arguments(),
             vec![
                 ("path", "c.toml".to_owned()),
-                ("detail", "expected `=`".to_owned()),
+                ("key", "fail_fast".to_owned()),
             ],
-            "a detailed message interpolates the detail"
+            "a wrong-type error must interpolate its path and key"
         );
     }
 }
