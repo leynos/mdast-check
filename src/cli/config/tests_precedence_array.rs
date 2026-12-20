@@ -15,7 +15,7 @@ use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use super::tests_fixtures::parse_validate_args;
-use super::{Sources, ValidateConfig, resolve_layers};
+use super::{FILE_SYSTEM, Sources, ValidateConfig, resolve_layers};
 use crate::cli::values::{
     ParsedValue, check_boolean, check_format, check_positive, check_schema, check_schema_format,
 };
@@ -229,11 +229,13 @@ impl RowInputs {
 fn actual_value(merged: &ValidateConfig, key: &str) -> Option<String> {
     match key {
         "schema" => merged.schema.clone(),
-        "schema_format" => merged.schema_format.clone(),
-        "format" => merged.format.clone(),
-        "fail_fast" => merged.fail_fast.map(|flag| flag.to_string()),
-        "max_errors" => merged.max_errors.map(|count| count.to_string()),
-        "quiet" => merged.quiet.map(|flag| flag.to_string()),
+        "schema_format" => merged
+            .schema_format
+            .map(|format| format.as_str().to_owned()),
+        "format" => Some(merged.format.as_str().to_owned()),
+        "fail_fast" => Some(merged.fail_fast.to_string()),
+        "max_errors" => merged.max_errors.map(|count| count.get().to_string()),
+        "quiet" => Some(merged.quiet.to_string()),
         other => panic!("unknown key {other}"),
     }
 }
@@ -259,6 +261,7 @@ fn check_row(row: &Row) {
         &Sources {
             env: &inputs.env,
             scan: &inputs.env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect("production composition merges the layers");

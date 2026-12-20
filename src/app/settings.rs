@@ -126,10 +126,11 @@ impl SchemaFormat {
 }
 
 /// How validation results should be rendered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
     /// Human-readable diagnostics.
+    #[default]
     Human,
     /// A machine-readable JSON envelope.
     Json,

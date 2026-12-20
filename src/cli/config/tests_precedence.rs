@@ -3,7 +3,7 @@
 use ortho_config::MapEnv;
 
 use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
-use super::{Sources, resolve};
+use super::{FILE_SYSTEM, Sources, resolve};
 use crate::app::settings::{DocumentSource, OutputFormat};
 
 /// The precedence oracle: later layers win for every key that defines it.
@@ -60,6 +60,7 @@ fn precedence_matches_oracle() {
             &Sources {
                 env: &env,
                 scan: &env,
+                files: &FILE_SYSTEM,
             },
         )
         .expect("the layers resolve");
@@ -101,6 +102,7 @@ fn absent_layers_do_not_override_a_file_boolean() {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect("the configuration resolves");
@@ -134,6 +136,7 @@ fn resolved_settings_are_typed() {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect("the configuration resolves");
@@ -186,6 +189,7 @@ fn chain_order_child_wins() {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect("the chain resolves");
@@ -221,6 +225,7 @@ fn environment_beats_file() {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect("the configuration resolves");

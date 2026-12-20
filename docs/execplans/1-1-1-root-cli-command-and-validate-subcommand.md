@@ -476,7 +476,7 @@ completed ExecPlan exists on `main` to compare with.
   an option given without a value as `InvalidValue` with an empty value, so the
   catalogue's `clap-error-invalid-value` cannot interpolate `{ $value }` and
   the helper returns `clap`'s English error. Impact:
-  `cli::run::usage_error_message` recognizes that shape and renders
+  `cli::run::diagnostic::usage_error_message` recognizes that shape and renders
   `mdast-check-msg-missing-value`; the snapshots and the pseudo-locale test
   cover it.
 - Observation (2026-12-18): the branch had been based on `788b9d4`, while
@@ -735,21 +735,23 @@ Retrospective:
   `help`/`version` arguments, and catalogue error tails removed residual
   English. A `clap` `InvalidValue` with an empty value could not interpolate
   `{ $value }` because the upstream helper drops empty context;
-  `cli::run::usage_error_message` renders `mdast-check-msg-missing-value`
-  instead (ADR 0003).
+  `cli::run::diagnostic::usage_error_message` renders
+  `mdast-check-msg-missing-value` instead (ADR 0003).
 - The workspace-wide compile-admission queue delayed gate runs; gates were run
   once slots were available and are recorded under `Validation and acceptance`
   and the delivery ledger.
 - Because D14 keeps output format in `ReportOptions` rather than
   `ValidationInput`, the behavioural precedence scenarios observe precedence
   through the pipeline-visible schema path, while configuration-resolution
-  tests cover format precedence. The private reporting function receives the
-  resolved `ReportOptions` as the extension point for later renderers.
-- Tolerance deviation: code changed 9,994 net lines against the 3,300 ceiling,
-  while configuration (43 of 90), documentation (1,294 of 1,400), and the
-  non-ExecPlan file count (60 of 60, including `Cargo.lock`, three snapshots,
-  and `src/cli/run/tests_localized_config.rs`; 61 of 60 if the excluded
-  vendored guide is also counted) are recorded here. The plan requires stopping
+  tests cover format precedence. `Resolved::report` carries the resolved
+  `ReportOptions` as the extension point for later renderers; the private
+  reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
+  connect it.
+- Tolerance deviation: code changed 10,300 net lines against the 3,300 ceiling,
+  while configuration (43 of 90), documentation (1,335 of 1,400), and the
+  non-ExecPlan file count (62 of 60, including `Cargo.lock`, three snapshots,
+  `src/cli/run/tests_localized_config.rs`, `src/cli/config/tests_source.rs`, and
+  `src/cli/run/diagnostic.rs`) are recorded here. The plan requires stopping
   at the code and file ceilings; implementation and the assessment repairs
   continued under the user's standing directive to complete the task and merge
   the pull request. That directive is recorded here as explicit acceptance of
@@ -2117,6 +2119,31 @@ cs check -> 10.00 for all six scored changed Rust files.
 negative controls -> all 19 seeded faults rejected (exit 101, test failed, no compile failure).
 ```
 
+### Pre-merge Unit Architecture and documentation repair gate evidence (2026-12-20)
+
+Gates were rerun sequentially on the repaired candidate following `2599894`
+with output captured under `/tmp` as `/tmp/gate-mdast-check-<gate>.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (323 passed, 0 failed, 1 ignored; lib: 180 passed, 1 ignored;
+  main: 0; build_standard_contract: 103; users_guide_examples: 8;
+  validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 62.26s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for every scored changed Rust file; four re-export or
+  module-declaration files report N/A.
+negative controls -> all 22 seeded faults rejected (exit 101, test failed, no compile failure);
+  results in /tmp/negctl-mdast-check/results-final9.txt.
+```
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2249,8 +2276,8 @@ defects. All four are repaired in the commit that follows `0b5ec2d`:
    defaults-file-environment-command-line merge order used by both `resolve`
    and the covering-array, property, and exhaustive precedence tests. The BDD
    scenarios for environment-over-file and command-line-over-environment
-   precedence assert the pipeline-visible schema path, and `run::report`
-   receives the resolved `ReportOptions` as the later rendering boundary.
+   precedence assert the pipeline-visible schema path, and `Resolved::report`
+   carries the resolved `ReportOptions` as the later rendering boundary.
 
 ### Second CodeRabbit ExecPlan assessment repair (2026-12-19)
 
@@ -2418,6 +2445,59 @@ configuration tests continue to check the localized output.
 
 The tolerance counts were refreshed to 9,994 code lines, 43 configuration
 lines, 1,294 documentation lines, and 60 non-ExecPlan files.
+
+### Pre-merge Unit Architecture and documentation repair (2026-12-20)
+
+The pre-merge summary for `69108b8` reported one Unit Architecture error and
+two warnings. The Unit Architecture and Developer Documentation findings are
+addressed here; the Domain Architecture warning continues the approved D13 and
+D14 interface reconciliation recorded at the earlier pre-merge review and is
+reconciled in the PR conversation without changing the approved interfaces.
+
+1. `ValidateConfig` in `src/cli/config/mod.rs` now stores typed fields
+   (`Option<SchemaFormat>`, `OutputFormat`, `bool`, and `Option<NonZeroUsize>`)
+   and marks them `#[ortho_config(skip_cli)]`, so the derive does not require
+   `clap` traits on domain enums while `cli::args::ValidateArgs` remains the
+   sole argument parser. `Resolved::from_merged` copies the typed values
+   directly, with no parsing, silent `None`, or `OutputFormat::Human` fallback;
+   the defaults layer is the only source of the non-optional defaults.
+2. `src/cli/config/file.rs` defines the injected `ConfigFileSource` seam.
+   `FileSystemSource` (shared as `FILE_SYSTEM`) canonicalizes the requested
+   path and calls `load_config_file_as_chain`; failures map through
+   `ConfigFileSourceError` and `file_error::source_error`, preserving the I/O
+   or loader source in `InvocationError`. `layers` reads the chain through
+   `Sources::files`; `check_loaded_file` derives each canonical layer's
+   directory from its path and no longer repeats filesystem canonicalization
+   for files the source already canonicalized.
+3. `cli::run::diagnostic` now owns localized diagnostic rendering and `clap`
+   error rewriting (`diagnostic`, `diagnostic_message`, `diagnostic_line`,
+   `usage_error_message`, and `write_diagnostic`), while
+   `cli::args::localized_command` owns the help template and headings.
+   `cli::run` retains parsing, configuration, pipeline orchestration, and
+   reporting, and `report` drops the unused `ReportOptions` parameter until
+   roadmap items 2.1.2, 2.2.1, and 2.2.2 consume it.
+4. Added tests: `cli::config::tests_source` verifies source failure mapping and
+   error-source retention, path forwarding, and that resolving through an
+   injected source creates no files;
+   `cli::run::tests_localized_config::injected_source_resolves_before_the_pipeline`
+   verifies the pipeline is not called during resolution, runs once after, and
+   no files are written.
+5. Developer documentation now names `resolve_layers`, `MergeComposer`, the
+   exact-prefix environment scan, typed `ValidateConfig`, and the
+   `MessageId::MissingValue`/`usage_error_message` mapping in
+   `docs/developers-guide.md`; `docs/mdast-schema-validation-cli-design.md`
+   records D18. ExecPlan references to the moved diagnostic helper and removed
+   reporting parameter were updated to match the delivered code.
+
+The negative-control runner was updated for the moved diagnostic module and
+`FileSystemSource`, and three controls were added:
+`config-source-resolution-error-drops-source`,
+`config-source-resolve-error-misclassified-as-missing`, and
+`typed-config-defaults-layer-format-removed`. All 22 seeded faults were
+rejected by failing tests without compile failures.
+
+The tolerance counts were refreshed to 10,300 code lines, 43 configuration
+lines, 1,335 documentation lines, and 62 non-ExecPlan files.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
@@ -2618,11 +2698,12 @@ where
 
 `PipelineFailure` carries no free text, because every message the CLI prints is
 rendered from the catalogue; later items add structured payloads that the CLI
-renders. `ReportOptions` is resolved and validated by `run` and passed to the
-private reporting function, documented as the extension point for 2.1.2, 2.2.1,
-and 2.2.2; tests of `resolve` assert its values. `CatalogueError` derives
-`thiserror::Error`. `Catalogues::from_sources` is the approved public seam for
-injecting test catalogues; no `#[cfg(test)]` seam is needed.
+renders. `ReportOptions` is resolved and validated by `run` and stored on the
+resolved configuration; the private reporting function takes it again as the
+extension point for 2.1.2, 2.2.1, and 2.2.2, and tests of `resolve` assert its
+values. `CatalogueError` derives `thiserror::Error`. `Catalogues::from_sources`
+is the approved public seam for injecting test catalogues; no `#[cfg(test)]`
+seam is needed.
 
 Reuse policy:
 
@@ -2733,3 +2814,11 @@ Reuse policy:
   as a standard error source, the source-preservation test is added while
   localized rendering remains catalogue-only, and tolerance counts were
   refreshed to 9,994 code lines.
+- 2026-12-20: Pre-merge Unit Architecture and documentation repair recorded:
+  typed `ValidateConfig` fields with `skip_cli`, injected
+  `ConfigFileSource`/`FileSystemSource` with duplicate canonicalization removed,
+  `cli::run::diagnostic` extraction and the unused `report` parameter removed,
+  injected-source read-only and pipeline-order tests, developer-guide
+  merge-path and missing-value documentation, the D18 design record, and
+  tolerance counts refreshed to 10,300 code, 43 configuration, and 1,335
+  documentation lines over 62 non-ExecPlan files.

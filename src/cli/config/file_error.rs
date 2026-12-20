@@ -16,6 +16,38 @@ use ortho_config::serde_json::{Map, Value};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 
+/// A failure while resolving or loading a configuration file.
+pub(crate) enum ConfigFileSourceError {
+    /// Canonicalizing the requested path failed.
+    Resolve(std::io::Error),
+    /// Loading the chain failed.
+    Load(Arc<OrthoError>),
+}
+
+/// Maps a configuration-file source failure to a catalogue diagnostic.
+pub(super) fn source_error(config_path: &str, failure: ConfigFileSourceError) -> InvocationError {
+    match failure {
+        ConfigFileSourceError::Resolve(error) => config_path_error(config_path, error),
+        ConfigFileSourceError::Load(error) => load_error(config_path, error),
+    }
+}
+
+/// Maps a configuration path resolution failure to a catalogue message.
+fn config_path_error(config_path: &str, error: std::io::Error) -> InvocationError {
+    let message = if error.kind() == std::io::ErrorKind::NotFound {
+        MessageId::ConfigFileMissing
+    } else {
+        MessageId::ConfigFileUnreadable
+    };
+    InvocationError::Config {
+        path: config_path.to_owned(),
+        message,
+        chain: None,
+        source: None,
+    }
+    .with_source(Arc::new(error))
+}
+
 /// Maps a file-chain loading failure to a localized invocation error.
 ///
 /// The original loader error is retained as the invocation error's source so

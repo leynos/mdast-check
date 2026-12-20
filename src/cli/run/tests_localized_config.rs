@@ -1,9 +1,14 @@
-//! Localized configuration-file errors at the run boundary.
+//! Localized configuration-file errors and injected-source resolution at the
+//! run boundary.
 //!
 //! These cases supply a valid schema alongside a failing configuration file, so
 //! an incorrectly accepted configuration would reach the pipeline instead of
 //! exiting `2`. Both array forms that `serde` would otherwise treat as empty
-//! tables are checked in the pseudo and Japanese catalogues.
+//! tables are checked in the pseudo and Japanese catalogues. A separate case
+//! resolves through an injected file source and confirms the pipeline runs only
+//! after resolution.
+
+use std::cell::Cell;
 
 use camino::Utf8Path;
 use ortho_config::MapEnv;
@@ -11,7 +16,9 @@ use rstest::rstest;
 
 use super::tests::{DiagnosticOutput, RecordingPipeline, RenderedOutput, run_args};
 use super::tests_localized::pseudo_catalogues;
+use super::{RunContext, Streams, run_with_config_files};
 use crate::app::pipeline::Verdict;
+use crate::cli::config::{ConfigFileSource, ConfigFileSourceError, LoadedChain};
 use crate::cli::l10n::{Catalogues, build_localizer};
 use crate::outcome::RunOutcome;
 
@@ -182,4 +189,93 @@ fn config_errors_are_localized(#[case] case: ConfigErrorCase) {
         label: case.filename,
     }
     .assert_no_english_leak();
+}
+
+/// A file source that records whether the pipeline ran while loading.
+struct ProbeSource<'a> {
+    /// The pipeline whose call count is observed.
+    pipeline: &'a RecordingPipeline,
+    /// The pipeline count seen during resolution.
+    calls_at_load: Cell<usize>,
+}
+
+impl ConfigFileSource for ProbeSource<'_> {
+    fn load_chain(&self, path: &Utf8Path) -> Result<Option<LoadedChain>, ConfigFileSourceError> {
+        self.calls_at_load.set(self.pipeline.calls());
+        Ok(Some(LoadedChain {
+            values: vec![(
+                ortho_config::serde_json::json!({
+                    "cmds": { "validate": { "schema": "/abs/s.json" } }
+                }),
+                path.to_owned(),
+            )],
+        }))
+    }
+}
+
+/// Resolution through an injected source writes no files and runs before the
+/// pipeline.
+#[test]
+fn injected_source_resolves_before_the_pipeline() {
+    let dir = tempfile::tempdir().expect("a temporary directory is created");
+    let root = Utf8Path::from_path(dir.path()).expect("the temporary path is UTF-8");
+    let config_path = root.join("virtual.toml");
+    let pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+    let source = ProbeSource {
+        pipeline: &pipeline,
+        calls_at_load: Cell::new(usize::MAX),
+    };
+    let env = MapEnv::new();
+    let catalogues = Catalogues::shipped();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let outcome = {
+        let mut context = RunContext {
+            env: &env,
+            streams: Streams {
+                stdout: &mut stdout,
+                stderr: &mut stderr,
+            },
+            pipeline: &pipeline,
+            catalogues: &catalogues,
+        };
+        run_with_config_files(
+            [
+                "mdast-check",
+                "validate",
+                "--document",
+                "a.md",
+                "--config",
+                config_path.as_str(),
+            ],
+            &mut context,
+            &source,
+        )
+    };
+    assert_eq!(
+        outcome,
+        RunOutcome::Success,
+        "a valid injected configuration must reach the pipeline"
+    );
+    assert_eq!(
+        source.calls_at_load.get(),
+        0,
+        "the pipeline must not run during configuration resolution"
+    );
+    assert_eq!(
+        pipeline.calls(),
+        1,
+        "the pipeline must run once after resolution"
+    );
+    let fs = cap_std::fs_utf8::Dir::open_ambient_dir(root, cap_std::ambient_authority())
+        .expect("the temporary directory opens");
+    let entries = fs.entries().expect("the temporary directory reads").count();
+    assert_eq!(
+        entries, 0,
+        "resolution must not write any files, found {entries} entries"
+    );
+    assert!(
+        stdout.is_empty() && stderr.is_empty(),
+        "a successful run must write no output, got stdout={stdout:?} stderr={stderr:?}"
+    );
 }

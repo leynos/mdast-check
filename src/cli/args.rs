@@ -34,6 +34,44 @@
 //! ```
 
 use clap::{ArgAction, Args, Parser, Subcommand};
+use ortho_config::{LocalizeCmd, Localizer};
+
+use crate::cli::l10n::{MessageId, render};
+
+/// Builds the command tree with catalogue-derived help headings.
+///
+/// `clap`'s `{usage-heading}` token is fixed English, so the template omits it
+/// and writes the localized usage heading as literal text before `{usage}`. The
+/// option and command headings are assigned directly, because `clap` appends
+/// the colon itself and would otherwise fall back to its English defaults. The
+/// result is localized before parsing.
+#[must_use]
+pub(crate) fn localized_command(localizer: &dyn Localizer) -> clap::Command {
+    let usage = render(localizer, MessageId::HelpHeadingUsage);
+    let options = render(localizer, MessageId::HelpHeadingOptions);
+    let commands = render(localizer, MessageId::HelpHeadingCommands);
+    let template =
+        format!("{{about-with-newline}}\n{usage}: {{usage}}\n\n{{all-args}}{{after-help}}");
+    let mut command = <Cli as clap::CommandFactory>::command();
+    command = apply_headings(command, &template, &options, &commands);
+    for subcommand in command.get_subcommands_mut() {
+        *subcommand = apply_headings(subcommand.clone(), &template, &options, &commands);
+    }
+    command.with_base("mdast-check").localize(localizer)
+}
+
+/// Applies the localized help template and headings to one command.
+fn apply_headings(
+    command: clap::Command,
+    template: &str,
+    options: &str,
+    commands: &str,
+) -> clap::Command {
+    command
+        .help_template(template.to_owned())
+        .subcommand_help_heading(commands.to_owned())
+        .mut_args(|arg| arg.help_heading(options.to_owned()))
+}
 
 /// The root command tree.
 #[derive(Debug, Parser)]

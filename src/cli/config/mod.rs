@@ -41,6 +41,8 @@ mod tests_precedence;
 #[cfg(test)]
 mod tests_precedence_array;
 #[cfg(test)]
+mod tests_source;
+#[cfg(test)]
 mod tests_values;
 
 use camino::Utf8PathBuf;
@@ -57,6 +59,12 @@ use crate::cli::values::{
     ParsedValue, check_boolean, check_format, check_non_empty, check_positive, check_schema,
     check_schema_format,
 };
+
+#[cfg(test)]
+pub(crate) use self::file::LoadedChain;
+pub(crate) use self::file::{ConfigFileSource, FILE_SYSTEM};
+#[cfg(test)]
+pub(crate) use self::file_error::ConfigFileSourceError;
 
 /// A configuration key, with its spellings across the three sources.
 ///
@@ -115,6 +123,12 @@ impl ConfigKey {
 
 /// The configuration struct `ortho_config` merges into.
 ///
+/// Every field is typed, so deserializing the merged layer validates the
+/// combined value once. The defaults layer supplies the non-optional fields;
+/// a missing one is a merge error rather than a silent fallback. Fields skip
+/// the derive's generated CLI parser because `cli::args::ValidateArgs` owns
+/// command-line parsing and the typed enums stay free of `clap` traits.
+///
 /// Neither `--document` nor `--config` is a configuration key: `document` is
 /// command-line only, and `config` selects the file layers rather than holding
 /// a value, so neither appears here.
@@ -122,17 +136,23 @@ impl ConfigKey {
 #[ortho_config(prefix = "MDAST_CHECK_")]
 pub(crate) struct ValidateConfig {
     /// Schema document path.
+    #[ortho_config(skip_cli)]
     pub(crate) schema: Option<String>,
     /// Explicit schema format.
-    pub(crate) schema_format: Option<String>,
+    #[ortho_config(skip_cli)]
+    pub(crate) schema_format: Option<SchemaFormat>,
     /// Diagnostic output format.
-    pub(crate) format: Option<String>,
+    #[ortho_config(skip_cli)]
+    pub(crate) format: OutputFormat,
     /// Stop after the first renderable failure.
-    pub(crate) fail_fast: Option<bool>,
+    #[ortho_config(skip_cli)]
+    pub(crate) fail_fast: bool,
     /// Cap on reported validation failures.
-    pub(crate) max_errors: Option<usize>,
-    /// Suppress success output.
-    pub(crate) quiet: Option<bool>,
+    #[ortho_config(skip_cli)]
+    pub(crate) max_errors: Option<std::num::NonZeroUsize>,
+    /// Suppress output.
+    #[ortho_config(skip_cli)]
+    pub(crate) quiet: bool,
 }
 
 /// The built-in default layer.
@@ -166,6 +186,8 @@ pub(crate) struct Sources<'a> {
     pub(crate) env: &'a dyn EnvSource,
     /// The prefix scan for configuration variables.
     pub(crate) scan: &'a dyn ScanEnvSource,
+    /// The configuration-file source used to read named file chains.
+    pub(crate) files: &'a dyn ConfigFileSource,
 }
 
 /// Resolves and checks every layer, then merges them.
@@ -179,7 +201,7 @@ pub(crate) fn resolve(
     args: &ValidateArgs,
     sources: &Sources<'_>,
 ) -> Result<Resolved, InvocationError> {
-    let file_layers = file::layers(args.config.as_deref(), sources.env)?;
+    let file_layers = file::layers(args.config.as_deref(), sources.env, sources.files)?;
     let merged = resolve_layers(args, file_layers, sources)?;
     Resolved::from_merged(merged, args.document.as_deref())
 }
@@ -321,20 +343,13 @@ impl Resolved {
         let input = ValidationInput {
             document: DocumentSource::from_argument(document_path),
             schema: Utf8PathBuf::from(schema),
-            schema_format: merged
-                .schema_format
-                .as_deref()
-                .and_then(SchemaFormat::parse),
-            fail_fast: merged.fail_fast.unwrap_or_default(),
+            schema_format: merged.schema_format,
+            fail_fast: merged.fail_fast,
         };
         let report = ReportOptions {
-            format: merged
-                .format
-                .as_deref()
-                .and_then(OutputFormat::parse)
-                .unwrap_or(OutputFormat::Human),
-            max_errors: merged.max_errors.and_then(std::num::NonZeroUsize::new),
-            quiet: merged.quiet.unwrap_or_default(),
+            format: merged.format,
+            max_errors: merged.max_errors,
+            quiet: merged.quiet,
         };
         Ok(Self { input, report })
     }

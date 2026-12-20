@@ -12,7 +12,7 @@ use rstest::rstest;
 
 use super::ConfigKey;
 use super::tests_fixtures::{parse_validate_args, resolve_in, temp_dir, write_config};
-use super::{Resolved, Sources, resolve};
+use super::{FILE_SYSTEM, Resolved, Sources, resolve};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 
@@ -91,6 +91,7 @@ fn via_env(case: &ValueCase) -> Result<Resolved, InvocationError> {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
 }

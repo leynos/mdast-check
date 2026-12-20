@@ -231,11 +231,17 @@ The crate separates domain policy from I/O adapters:
   `PipelineFailure::outcome` maps failures to `RunOutcome`; process exit
   conversion stays at the binary boundary. The name `validate` is reserved for
   the validator wrapper, so the core is `app`.
-- `cli` is the driving adapter. `args` builds the `clap` surface, `values` holds
-  the shared value checks, `config` composes the layers, `l10n` owns the
-  catalogues and locale resolution, `error` carries invocation errors, and
-  `run` is the in-process boundary. `clap`, `ortho_config`, Fluent, and the
-  catalogues appear only here.
+- `cli` is the driving adapter. `args` builds the `clap` surface and its
+  localized help template, `values` holds the shared value checks, `config`
+  composes the layers, `l10n` owns the catalogues and locale resolution,
+  `error` carries invocation errors, and `run` is the in-process boundary.
+  `run::diagnostic` owns localized diagnostic composition and `clap` error
+  rewriting, leaving `run::run` to orchestrate parsing, resolution, the
+  pipeline, and reporting. `clap`, `ortho_config`, Fluent, and the catalogues
+  appear only here. The configuration-file edge is injected too:
+  `config::ConfigFileSource` owns path canonicalization and `extends` chain
+  loading, with `config::FileSystemSource` as the production implementation and
+  in-memory test doubles supplied through `Sources::files`.
 - `pipeline` is the driven adapter. Today it holds `PendingPipeline`, which
   reports that validation is unimplemented; roadmap item 1.3.2 replaces it.
 
@@ -283,6 +289,20 @@ silent gap. Change all of:
    `locales/ja/messages.ftl`;
 7. the users' guide's key table and accepted-value table.
 
+### Configuration merge path
+
+`cli::config::resolve_layers` is the single production merge path. It builds an
+`ortho_config::declarative::MergeComposer` in order: the defaults layer, one
+layer per `--config` file chain entry (root ancestor first), the exact-prefix
+`MDAST_CHECK_CMDS_VALIDATE_` environment scan, and the sanitized command-line
+layer. `resolve` loads the file chain through the injected `ConfigFileSource`
+and delegates the merge to `resolve_layers`. The precedence tests in
+`cli::config::tests_precedence_array` call `resolve_layers` with in-memory file
+layers, so a precedence or layer-order change must go through that function.
+`ValidateConfig` holds the checked typed values (`SchemaFormat`, `OutputFormat`,
+`NonZeroUsize`) and deserializes them during the merge, so `Resolved` never
+parses or silently defaults a merged value.
+
 ## Add or change a message
 
 Add the catalogue entry first, in both languages, then the `MessageId` variant
@@ -292,6 +312,16 @@ scheme and the reserved subcommand names `msg` and `error`; see
 completeness test fails if either catalogue omits a `MessageId`, and the
 pseudo-locale test fails on English left in the output. Review any snapshot
 change against the intended wording before accepting it.
+
+`ortho_config` drops empty context values before formatting a `clap` error, so
+a valued option given without a value (`InvalidValue` with an empty value) or a
+numeric value parser given an empty attached value (`ValueValidation`) cannot
+interpolate `{ $value }` and would leave `clap`'s English sentence in place.
+`cli::run::diagnostic::usage_error_message` recognizes both shapes and renders
+`MessageId::MissingValue` (`mdast-check-msg-missing-value`) with the argument
+name. A new `clap` error path with an empty value needs the same mapping; see
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md) for the
+rationale.
 
 ## Before shipping a language
 

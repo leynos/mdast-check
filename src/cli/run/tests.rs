@@ -9,9 +9,10 @@ use ortho_config::{MapEnv, langid};
 use rstest::rstest;
 use std::cell::Cell;
 
+use super::diagnostic::{diagnostic, diagnostic_message};
 pub(super) use super::tests_io::{DiagnosticOutput, RenderedOutput};
 use super::tests_localized::pseudo_catalogues;
-use super::{RunContext, Streams, diagnostic, diagnostic_message, run};
+use super::{RunContext, Streams, run};
 use crate::app::pipeline::{PipelineFailure, ValidationPipeline, Verdict};
 use crate::app::settings::ValidationInput;
 use crate::cli::error::InvocationError;

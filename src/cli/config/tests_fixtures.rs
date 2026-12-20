@@ -11,7 +11,7 @@ use clap::Parser as _;
 use ortho_config::MapEnv;
 use rstest::rstest;
 
-use super::{ConfigKey, Sources, resolve};
+use super::{ConfigKey, FILE_SYSTEM, Sources, resolve};
 use crate::cli::args::{Cli, Command, ValidateArgs};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -75,6 +75,7 @@ pub(super) fn resolve_in(
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
 }

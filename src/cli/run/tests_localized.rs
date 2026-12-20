@@ -7,8 +7,9 @@
 
 use ortho_config::{MapEnv, langid};
 
+use super::diagnostic::{diagnostic, diagnostic_message};
+use super::localized_command;
 use super::tests::{DiagnosticOutput, RecordingPipeline, run_args};
-use super::{diagnostic, diagnostic_message, localized_command};
 use crate::app::pipeline::{InternalFailureKind, PipelineFailure, Verdict};
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::{Catalogues, build_localizer};

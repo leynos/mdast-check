@@ -197,6 +197,17 @@ core is `app` rather than `validate`, and a subcommand or adapter never takes
 that name. `cli` has no back-edge into `app`; `app` has no outgoing dependency
 on any adapter.
 
+### Composition root and argument reading (D18)
+
+The composition root (`src/main.rs`) reads the process argument vector once and
+passes it to `cli::run` as an iterator. Tests inject the argument vector and
+never read the process. `std::env::args` and `std::env::args_os` are
+deliberately omitted from `clippy.toml`'s `disallowed-methods` (decision D18):
+the `OrthoConfig` derive emitted by `ortho_config` also calls `args_os`, so
+listing it reports the macro expansion rather than a crate call site. Argument
+discipline is held by the single composition-root read and the injected
+iterator, not by a lint expectation or a process-wide lock.
+
 ## Data model and source mapping
 
 ### Why source mapping is explicit

@@ -116,7 +116,7 @@ fn render_clap_error(
     clap_error: &clap::Error,
     localizer: &dyn ortho_config::Localizer,
 ) -> String {
-    let message = crate::cli::run::usage_error_message(clap_error, localizer);
+    let message = crate::cli::run::diagnostic::usage_error_message(clap_error, localizer);
     let line = render_with(
         localizer,
         MessageId::Diagnostic,

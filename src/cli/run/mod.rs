@@ -44,16 +44,20 @@
 
 use std::io::Write;
 
-use ortho_config::{EnvSource, LocalizeCmd, ScanEnvSource};
+use ortho_config::{EnvSource, ScanEnvSource};
 
 use crate::app::pipeline::ValidationPipeline;
 use crate::cli::args::{Cli, Command};
-use crate::cli::config::{self, Sources};
+use crate::cli::config::{self, ConfigFileSource, FILE_SYSTEM, Sources};
 use crate::cli::error::InvocationError;
-use crate::cli::l10n::{
-    Catalogues, MessageId, build_localizer, render, render_with, resolve_locale,
-};
+use crate::cli::l10n::{Catalogues, MessageId, build_localizer, render, resolve_locale};
 use crate::outcome::RunOutcome;
+
+pub(crate) mod diagnostic;
+
+pub(crate) use crate::cli::args::localized_command;
+
+use self::diagnostic::{diagnostic_line, write_diagnostic};
 
 #[cfg(test)]
 mod tests;
@@ -128,6 +132,19 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    run_with_config_files(args, context, &FILE_SYSTEM)
+}
+
+/// Runs one invocation through the supplied configuration-file source.
+fn run_with_config_files<I, T>(
+    args: I,
+    context: &mut RunContext<'_>,
+    files: &dyn ConfigFileSource,
+) -> RunOutcome
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
     let language = resolve_locale(context.env, context.catalogues);
     let localizer = build_localizer(&language, context.catalogues);
 
@@ -135,7 +152,7 @@ where
         Ok(Parsed::Display { text }) => display(&text, &mut *context.streams.stdout),
         Ok(Parsed::Validate {
             args: validate_args,
-        }) => validate_and_report(&validate_args, context, localizer.as_ref()),
+        }) => validate_and_report(&validate_args, context, localizer.as_ref(), files),
         Err(error) => {
             write_diagnostic(&mut *context.streams.stderr, &error, localizer.as_ref()).ok();
             RunOutcome::InvalidInvocation
@@ -176,41 +193,6 @@ where
     }
 }
 
-/// Builds the command tree with catalogue-derived help headings.
-///
-/// `clap`'s `{usage-heading}` token is fixed English, so the template omits it
-/// and writes the localized usage heading as literal text before `{usage}`. The
-/// option and command headings are assigned directly, because `clap` appends
-/// the colon itself and would otherwise fall back to its English defaults. The
-/// result is localized before parsing.
-#[must_use]
-pub(crate) fn localized_command(localizer: &dyn ortho_config::Localizer) -> clap::Command {
-    let usage = render(localizer, MessageId::HelpHeadingUsage);
-    let options = render(localizer, MessageId::HelpHeadingOptions);
-    let commands = render(localizer, MessageId::HelpHeadingCommands);
-    let template =
-        format!("{{about-with-newline}}\n{usage}: {{usage}}\n\n{{all-args}}{{after-help}}");
-    let mut command = <Cli as clap::CommandFactory>::command();
-    command = apply_headings(command, &template, &options, &commands);
-    for subcommand in command.get_subcommands_mut() {
-        *subcommand = apply_headings(subcommand.clone(), &template, &options, &commands);
-    }
-    command.with_base("mdast-check").localize(localizer)
-}
-
-/// Applies the localized help template and headings to one command.
-fn apply_headings(
-    command: clap::Command,
-    template: &str,
-    options: &str,
-    commands: &str,
-) -> clap::Command {
-    command
-        .help_template(template.to_owned())
-        .subcommand_help_heading(commands.to_owned())
-        .mut_args(|arg| arg.help_heading(options.to_owned()))
-}
-
 /// Turns a `clap` error into a display request when it asks for help or
 /// version, and an invocation error otherwise.
 fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
@@ -220,64 +202,6 @@ fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
         });
     }
     Err(InvocationError::usage(error))
-}
-
-/// Replaces `clap`'s English error tail with the catalogue's "try help" line.
-///
-/// Only the first line is localized by `ortho_config`; the tail is `clap`'s
-/// usage block followed by "For more information, try '--help'.". The raw
-/// localized error already carries `clap`'s English `error: ` prefix, which is
-/// stripped here so the caller can add the catalogue's own diagnostic prefix
-/// once.
-fn render_error_tail(error: &clap::Error, localizer: &dyn ortho_config::Localizer) -> String {
-    let message = usage_error_message(error, localizer);
-    format!("{message}\n{}", render(localizer, MessageId::TryHelp))
-}
-
-/// Returns the localized first line of a `clap` usage error.
-///
-/// `clap` reports an option that was given without a value as `InvalidValue`
-/// with an empty value, and a numeric value parser reports an empty attached
-/// value as `ValueValidation`; `ortho_config` drops empty contexts, so its
-/// catalogue lookup fails and leaves the English `clap` sentence in place. This
-/// function recognizes both shapes and renders the catalogue's missing-value
-/// message instead.
-#[must_use]
-pub(crate) fn usage_error_message(
-    error: &clap::Error,
-    localizer: &dyn ortho_config::Localizer,
-) -> String {
-    if let Some(argument) = missing_value_argument(error) {
-        return render_with(
-            localizer,
-            MessageId::MissingValue,
-            &[("argument", argument)],
-        );
-    }
-    let rendered = error.to_string();
-    let first = rendered.lines().next().unwrap_or_default();
-    first.strip_prefix("error: ").unwrap_or(first).to_owned()
-}
-
-/// Returns the argument named by an empty value error, if this is one.
-fn missing_value_argument(error: &clap::Error) -> Option<&str> {
-    if !matches!(
-        error.kind(),
-        clap::error::ErrorKind::InvalidValue | clap::error::ErrorKind::ValueValidation
-    ) {
-        return None;
-    }
-    let is_empty = matches!(
-        error.get(clap::error::ContextKind::InvalidValue),
-        Some(clap::error::ContextValue::String(value)) if value.is_empty()
-    );
-    if !is_empty {
-        return None;
-    }
-    match error.get(clap::error::ContextKind::InvalidArg) {
-        Some(clap::error::ContextValue::String(argument)) => Some(argument.as_str()),
-        _ => None,
-    }
 }
 
 /// Writes help or version, treating a failed write as an internal failure.
@@ -293,10 +217,12 @@ fn validate_and_report(
     args: &crate::cli::args::ValidateArgs,
     context: &mut RunContext<'_>,
     localizer: &dyn ortho_config::Localizer,
+    files: &dyn ConfigFileSource,
 ) -> RunOutcome {
     let sources = Sources {
         env: context.env,
         scan: context.env,
+        files,
     };
     let resolved = match config::resolve(args, &sources) {
         Ok(resolved) => resolved,
@@ -306,7 +232,7 @@ fn validate_and_report(
         }
     };
     let outcome = pipeline_outcome(context.pipeline, &resolved);
-    report(outcome, &resolved.report, context, localizer)
+    report(outcome, context, localizer)
 }
 
 /// Calls the pipeline and maps its result to an outcome.
@@ -320,13 +246,11 @@ fn pipeline_outcome(pipeline: &dyn ValidationPipeline, resolved: &config::Resolv
 
 /// The single reporting point for a pipeline outcome.
 ///
-/// The resolved [`crate::app::settings::ReportOptions`] are passed here so
-/// later roadmap items (2.1.2, 2.2.1, 2.2.2) can render diagnostics, honour
-/// `--quiet`, `--fail-fast`, and `--max-errors`, and emit the JSON envelope.
+/// Later roadmap items (2.1.2, 2.2.1, 2.2.2) connect diagnostic rendering,
+/// `--quiet`, `--fail-fast`, and `--max-errors`, and the JSON envelope here.
 /// Today the placeholder failure is reported regardless of those options.
 fn report(
     outcome: RunOutcome,
-    _report_options: &crate::app::settings::ReportOptions,
     context: &mut RunContext<'_>,
     localizer: &dyn ortho_config::Localizer,
 ) -> RunOutcome {
@@ -337,56 +261,4 @@ fn report(
         context.streams.stderr.flush().ok();
     }
     outcome
-}
-
-/// Writes one invocation error to standard error.
-fn write_diagnostic(
-    stderr: &mut dyn Write,
-    error: &InvocationError,
-    localizer: &dyn ortho_config::Localizer,
-) -> std::io::Result<()> {
-    let text = diagnostic(error, localizer);
-    stderr.write_all(text.as_bytes())?;
-    stderr.flush()
-}
-
-/// Renders an invocation error as either `clap`'s localized text or a
-/// catalogue message, inside the catalogue's diagnostic prefix.
-fn diagnostic(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
-    let message = diagnostic_message(error, localizer);
-    format!("{}\n", diagnostic_line(localizer, &message))
-}
-
-/// Renders the inner message of an invocation error without its diagnostic
-/// prefix, so the localized text can be checked separately from the wrapper.
-fn diagnostic_message(error: &InvocationError, localizer: &dyn ortho_config::Localizer) -> String {
-    error.usage_error().map_or_else(
-        || {
-            error.message().map_or_else(String::new, |message| {
-                render_with_arguments(localizer, message, &error.arguments())
-            })
-        },
-        |usage| render_error_tail(usage, localizer),
-    )
-}
-
-/// Wraps one localized message in the catalogue's diagnostic prefix.
-fn diagnostic_line(localizer: &dyn ortho_config::Localizer, message: &str) -> String {
-    render_with(localizer, MessageId::Diagnostic, &[("message", message)])
-}
-
-/// Renders a catalogue message with owned interpolation values.
-///
-/// The argument names are static literals, as `LocalizationArgs` requires, and
-/// the values stay borrowed here because `render_with` copies them.
-fn render_with_arguments(
-    localizer: &dyn ortho_config::Localizer,
-    message: MessageId,
-    arguments: &[(&'static str, String)],
-) -> String {
-    let borrowed: Vec<(&'static str, &str)> = arguments
-        .iter()
-        .map(|(name, value)| (*name, value.as_str()))
-        .collect();
-    render_with(localizer, message, &borrowed)
 }

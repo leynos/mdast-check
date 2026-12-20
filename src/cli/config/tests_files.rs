@@ -5,7 +5,7 @@ use ortho_config::MapEnv;
 use rstest::rstest;
 
 use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
-use super::{Resolved, Sources, resolve};
+use super::{FILE_SYSTEM, Resolved, Sources, resolve};
 use crate::app::settings::OutputFormat;
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -69,6 +69,7 @@ fn resolve_config(root: &Utf8Path, config: &Utf8Path) -> Result<Resolved, Invoca
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
 }
@@ -280,38 +281,6 @@ fn wrong_type_names_key(#[case] case: WrongTypeCase) {
     );
 }
 
-/// A file whose directory cannot be canonicalized is reported by name.
-#[test]
-fn canonicalization_failure_names_the_file() {
-    let (_dir, root) = temp_dir();
-    let missing = root.join("gone.toml");
-    let value = ortho_config::serde_json::json!({
-        "cmds": { "validate": { "schema": "s.json" } }
-    });
-    let Err(error) = super::file::check_file(&value, missing) else {
-        panic!("a path that cannot be canonicalized is rejected");
-    };
-    let InvocationError::Config {
-        path,
-        message,
-        chain,
-        ..
-    } = &error
-    else {
-        panic!("expected a configuration error, got {error:?}");
-    };
-    assert_eq!(
-        *message,
-        MessageId::ConfigFileUnreadable,
-        "an unresolvable path must report ConfigFileUnreadable"
-    );
-    assert!(
-        path.ends_with("gone.toml"),
-        "the error must name the file, got {path}"
-    );
-    assert!(chain.is_none(), "this failure has no extends chain");
-}
-
 /// A non-UTF-8 working directory is reported with the requested config path.
 #[cfg(unix)]
 #[test]
@@ -334,6 +303,7 @@ fn non_utf8_working_directory_names_requested_config() {
         &Sources {
             env: &env,
             scan: &env,
+            files: &FILE_SYSTEM,
         },
     )
     .expect_err("a non-UTF-8 working directory is rejected");

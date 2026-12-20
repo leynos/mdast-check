@@ -39,7 +39,7 @@ use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
 use crate::cli::values::{ParsedValue, check_format, check_schema, check_schema_format};
 
-use super::file_error;
+use super::file_error::{self, ConfigFileSourceError};
 
 /// One checked configuration-file layer, ready to push.
 pub(crate) struct FileLayer {
@@ -47,6 +47,44 @@ pub(crate) struct FileLayer {
     pub(crate) value: Value,
     /// The file the layer came from.
     pub(crate) path: Utf8PathBuf,
+}
+
+/// One loaded `--config` chain, with each file's canonical path.
+pub(crate) struct LoadedChain {
+    /// Ancestor-first layer values and each file's canonical path.
+    pub(crate) values: Vec<(Value, Utf8PathBuf)>,
+}
+
+/// A source of explicit configuration-file chains.
+///
+/// Production uses [`FileSystemSource`]. Tests inject an in-memory source to
+/// prove resolution reads through this seam and performs no writes.
+pub(crate) trait ConfigFileSource {
+    /// Canonicalizes `path` and loads its `extends` chain.
+    ///
+    /// # Errors
+    ///
+    /// Returns a path-resolution or chain-loading failure.
+    fn load_chain(&self, path: &Utf8Path) -> Result<Option<LoadedChain>, ConfigFileSourceError>;
+}
+
+/// The production source reading explicit configuration files from disk.
+pub(crate) struct FileSystemSource;
+
+/// The shared production configuration-file source.
+pub(crate) static FILE_SYSTEM: FileSystemSource = FileSystemSource;
+
+impl ConfigFileSource for FileSystemSource {
+    fn load_chain(&self, path: &Utf8Path) -> Result<Option<LoadedChain>, ConfigFileSourceError> {
+        let canonical_path = path
+            .canonicalize_utf8()
+            .map_err(ConfigFileSourceError::Resolve)?;
+        let chain = load_config_file_as_chain(canonical_path.as_std_path())
+            .map_err(ConfigFileSourceError::Load)?;
+        Ok(chain.map(|loaded| LoadedChain {
+            values: loaded.values,
+        }))
+    }
 }
 
 /// Loads and checks every layer for an explicit `--config` path.
@@ -61,14 +99,16 @@ pub(crate) struct FileLayer {
 pub(crate) fn layers(
     config: Option<&str>,
     env: &dyn EnvSource,
+    files: &dyn ConfigFileSource,
 ) -> Result<Vec<FileLayer>, InvocationError> {
     let Some(config_path) = config else {
         return Ok(Vec::new());
     };
-    let path = resolve_config_path(config_path, env)?;
-    let chain = load_config_file_as_chain(path.as_std_path())
-        .map_err(|error| file_error::load_error(config_path, error))?;
-    let Some(loaded_chain) = chain else {
+    let path = absolute_config_path(config_path, env)?;
+    let chain = files
+        .load_chain(&path)
+        .map_err(|error| file_error::source_error(config_path, error))?;
+    let Some(loaded) = chain else {
         return Err(InvocationError::Config {
             path: config_path.to_owned(),
             message: MessageId::ConfigFileMissing,
@@ -76,41 +116,11 @@ pub(crate) fn layers(
             source: None,
         });
     };
-    loaded_chain
+    loaded
         .values
         .into_iter()
-        .map(|(value, file_path)| check_file(&value, file_path))
+        .map(|(value, file_path)| check_loaded_file(&value, file_path))
         .collect()
-}
-
-/// Resolves the requested configuration path and canonicalizes an existing
-/// target.
-///
-/// Canonicalizing before the chain loader lets a symlinked configuration be
-/// read even when its link lives in another directory.
-fn resolve_config_path(
-    config_path: &str,
-    env: &dyn EnvSource,
-) -> Result<Utf8PathBuf, InvocationError> {
-    let path = absolute_config_path(config_path, env)?;
-    path.canonicalize_utf8()
-        .map_err(|error| config_path_error(config_path, error))
-}
-
-/// Maps a configuration path resolution failure to a catalogue message.
-fn config_path_error(config_path: &str, error: std::io::Error) -> InvocationError {
-    let message = if error.kind() == std::io::ErrorKind::NotFound {
-        MessageId::ConfigFileMissing
-    } else {
-        MessageId::ConfigFileUnreadable
-    };
-    InvocationError::Config {
-        path: config_path.to_owned(),
-        message,
-        chain: None,
-        source: None,
-    }
-    .with_source(std::sync::Arc::new(error))
 }
 
 /// Resolves a relative `--config` against the injected working directory.
@@ -135,16 +145,18 @@ fn absolute_config_path(config: &str, env: &dyn EnvSource) -> Result<Utf8PathBuf
         })
 }
 
-/// Checks one file's value and reduces it to its `cmds.validate` table.
-pub(super) fn check_file(value: &Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
-    let canonical = canonical_dir(&path)?;
-    check_file_in(value, path, &canonical)
+/// Checks one chain layer whose path the source has already canonicalized.
+fn check_loaded_file(value: &Value, path: Utf8PathBuf) -> Result<FileLayer, InvocationError> {
+    let Some(dir) = path.parent().map(Utf8Path::to_owned) else {
+        return Err(unreadable_config(&path));
+    };
+    check_file_in(value, path, &dir)
 }
 
 /// Checks one file's value against `path` and rebases it against `dir`.
 ///
-/// This is the in-memory form of [`check_file`] for callers that already know
-/// the canonical directory and do not touch the filesystem.
+/// The caller supplies the canonical directory so this seam performs no
+/// filesystem I/O; the in-memory precedence tests use it directly.
 pub(super) fn check_file_in(
     value: &Value,
     path: Utf8PathBuf,
@@ -170,17 +182,6 @@ fn layer_from_checked(checked: Map<String, Value>, path: Utf8PathBuf, dir: &Utf8
         value: Value::Object(rebase_schema(checked, dir)),
         path,
     }
-}
-
-/// Returns the canonical directory of a file, reporting failures.
-fn canonical_dir(path: &Utf8Path) -> Result<Utf8PathBuf, InvocationError> {
-    let canonical = path
-        .canonicalize_utf8()
-        .map_err(|_| unreadable_config(path))?;
-    canonical
-        .parent()
-        .map(std::borrow::ToOwned::to_owned)
-        .ok_or_else(|| unreadable_config(path))
 }
 
 /// Reports that a configuration file's path cannot be resolved.
