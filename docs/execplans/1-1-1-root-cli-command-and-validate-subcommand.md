@@ -747,7 +747,7 @@ Retrospective:
   `ReportOptions` as the extension point for later renderers; the private
   reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
   connect it.
-- Tolerance deviation: code changed 10,300 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 10,369 net lines against the 3,300 ceiling,
   while configuration (43 of 90), documentation (1,335 of 1,400), and the
   non-ExecPlan file count (62 of 60, including `Cargo.lock`, three snapshots,
   `src/cli/run/tests_localized_config.rs`, `src/cli/config/tests_source.rs`, and
@@ -2144,6 +2144,33 @@ negative controls -> all 22 seeded faults rejected (exit 101, test failed, no co
   results in /tmp/negctl-mdast-check/results-final9.txt.
 ```
 
+### Pre-merge schema-format coverage repair gate evidence (2026-12-20)
+
+Gates were rerun sequentially on the repaired candidate following `b35dddf`
+with output captured under `/tmp` as `/tmp/gate-mdast-check-<gate>.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy
+  --all-targets --all-features -- -D warnings; whitaker --all)
+make test -> exit 0 (324 passed, 0 failed, 1 ignored; lib: 181 passed, 1 ignored;
+  main: 0; build_standard_contract: 103; users_guide_examples: 8;
+  validate_cli: 8; validate_command_bdd: 24)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+cargo test --lib --all-features cli::config::tests_precedence_array::precedence_exhaustive -- --ignored
+  -> exit 0 (1 passed in 62.26s)
+cs delta 2cd66d6 -> No issues found in checked changes.
+cs check -> 10.00 for both scored changed Rust files
+  (`tests_precedence.rs` and `tests_precedence_array.rs`).
+negative controls -> the 22 controls from `b35dddf` remain applicable because
+  production code is unchanged; the new 23rd control
+  `schema-format-not-forwarded-to-input` was rejected on this tree (exit 101,
+  test failed, no compile failure; /tmp/negctl-mdast-check/result-schema-format.txt).
+```
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2499,6 +2526,39 @@ rejected by failing tests without compile failures.
 The tolerance counts were refreshed to 10,300 code lines, 43 configuration
 lines, 1,335 documentation lines, and 62 non-ExecPlan files.
 
+### Pre-merge schema-format coverage repair (2026-12-20)
+
+The pre-merge summary for `b35dddf` reported one Testing error: no test guarded
+the forwarding of the resolved `schema_format` into the pipeline input, so
+replacing `Resolved::from_merged`'s `schema_format` with `None` would pass the
+suite. The ExecPlan assessment `mdast-check-1-1-1-2026-12-20-b35dddf` confirmed
+the previous repairs and reported no further in-scope defects. The Domain
+Architecture warning continues the approved D13 and D14 interface
+reconciliation recorded at the earlier pre-merge review and is reconciled in
+the PR conversation without changing the approved interfaces.
+
+1. `src/cli/config/tests_precedence.rs` now defines
+   `schema_format_reaches_the_pipeline_input`, which asserts that a file
+   `schema_format = "json"` reaches `ValidationInput` as
+   `Some(SchemaFormat::Json)`, a command-line `--schema-format markdoc`
+   overrides it as `Some(SchemaFormat::Markdoc)`, and an absent value stays
+   `None`.
+2. `src/cli/config/tests_precedence_array.rs` now converts every merged row
+   with a schema through `Resolved::from_merged` after production
+   `resolve_layers`, asserting the pipeline-visible `schema_format` matches the
+   precedence oracle across the 64 covering-array rows, the property sample,
+   and the ignored exhaustive walk.
+3. The negative-control runner gained
+   `schema-format-not-forwarded-to-input`, which replaces
+   `schema_format: merged.schema_format` with `schema_format: None` in
+   `src/cli/config/mod.rs`; the new test rejects it with a test failure and no
+   compile failure.
+4. `docs/mdast-schema-validation-cli-design.md` now records the delivered
+   status and date, addressing the non-blocking Developer Documentation note.
+
+The tolerance counts were refreshed to 10,369 code lines, 43 configuration
+lines, 1,335 documentation lines, and 62 non-ExecPlan files.
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -2822,3 +2882,10 @@ Reuse policy:
   merge-path and missing-value documentation, the D18 design record, and
   tolerance counts refreshed to 10,300 code, 43 configuration, and 1,335
   documentation lines over 62 non-ExecPlan files.
+- 2026-12-20: Pre-merge schema-format coverage repair recorded: the resolved
+  schema format is checked at the pipeline-input boundary for file, CLI
+  override, and absent cases, the precedence array covers the pipeline-visible
+  value through `Resolved::from_merged`, the 23rd negative control rejects
+  dropping the forwarding assignment, the design document records its accepted
+  status, and tolerance counts were refreshed to 10,369 code lines, 43
+  configuration lines, 1,335 documentation lines, and 62 non-ExecPlan files.

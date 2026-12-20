@@ -2,8 +2,8 @@
 
 ## Document status
 
-- Status: Proposed
-- Date: 2026-03-07
+- Status: Accepted on 20 December 2026
+- Date: 2026-12-20
 - Target audience: Implementing engineers
 
 ## Overview

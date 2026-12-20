@@ -229,9 +229,7 @@ impl RowInputs {
 fn actual_value(merged: &ValidateConfig, key: &str) -> Option<String> {
     match key {
         "schema" => merged.schema.clone(),
-        "schema_format" => merged
-            .schema_format
-            .map(|format| format.as_str().to_owned()),
+        "schema_format" => merged.schema_format.map(|f| f.as_str().to_owned()),
         "format" => Some(merged.format.as_str().to_owned()),
         "fail_fast" => Some(merged.fail_fast.to_string()),
         "max_errors" => merged.max_errors.map(|count| count.get().to_string()),
@@ -272,6 +270,13 @@ fn check_row(row: &Row) {
             actual, expected,
             "key {key} in row {row:?} must resolve to {expected:?}"
         );
+    }
+    if merged.schema.is_some() {
+        let resolved = super::Resolved::from_merged(merged, Some("a.md"))
+            .expect("the resolved view builds when a schema is present");
+        let actual = resolved.input.schema_format.map(|f| f.as_str().to_owned());
+        let expected = expected_value("schema_format", row[1]);
+        assert_eq!(actual, expected, "row {row:?} must pass schema_format");
     }
 }
 

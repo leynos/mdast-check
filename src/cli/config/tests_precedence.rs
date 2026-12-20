@@ -1,10 +1,11 @@
 //! Precedence tests: the merge order against an independent oracle.
 
+use camino::Utf8Path;
 use ortho_config::MapEnv;
 
 use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
-use super::{FILE_SYSTEM, Sources, resolve};
-use crate::app::settings::{DocumentSource, OutputFormat};
+use super::{FILE_SYSTEM, Resolved, Sources, resolve};
+use crate::app::settings::{DocumentSource, OutputFormat, SchemaFormat};
 
 /// The precedence oracle: later layers win for every key that defines it.
 fn oracle(file: &[(String, String)], env: &[(String, String)], cli: &[(String, String)]) -> String {
@@ -158,6 +159,69 @@ fn resolved_settings_are_typed() {
         resolved.input.document,
         DocumentSource::Stdin,
         "a dash document selects standard input"
+    );
+}
+
+/// Resolves a configuration file with an optional command-line schema format.
+fn resolve_with_schema_format(
+    root: &Utf8Path,
+    config: &Utf8Path,
+    schema_format: Option<&str>,
+) -> Resolved {
+    let mut argv = vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--config"),
+        config.to_string(),
+    ];
+    if let Some(value) = schema_format {
+        argv.push(format!("--schema-format={value}"));
+    }
+    let validate_args = parse_validate_args(argv);
+    let env = MapEnv::new().with_current_dir(root);
+    resolve(
+        &validate_args,
+        &Sources {
+            env: &env,
+            scan: &env,
+            files: &FILE_SYSTEM,
+        },
+    )
+    .expect("the configuration resolves")
+}
+
+/// The resolved schema format reaches the pipeline input.
+#[test]
+fn schema_format_reaches_the_pipeline_input() {
+    let (_dir, root) = temp_dir();
+    let config = write_config(
+        &root,
+        "c.toml",
+        "[cmds.validate]\nschema = \"/abs/s.json\"\nschema_format = \"json\"\n",
+    );
+    let from_file = resolve_with_schema_format(&root, &config, None);
+    assert_eq!(
+        from_file.input.schema_format,
+        Some(SchemaFormat::Json),
+        "a file schema_format must reach the pipeline input"
+    );
+    let from_cli = resolve_with_schema_format(&root, &config, Some("markdoc"));
+    assert_eq!(
+        from_cli.input.schema_format,
+        Some(SchemaFormat::Markdoc),
+        "the command-line schema format must override the file value"
+    );
+    let absent_config = write_config(
+        &root,
+        "absent.toml",
+        "[cmds.validate]\nschema = \"/abs/s.json\"\n",
+    );
+    let absent = resolve_with_schema_format(&root, &absent_config, None);
+    assert_eq!(
+        absent.input.schema_format, None,
+        "an absent schema_format must stay unset for later inference"
     );
 }
 
