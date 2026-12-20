@@ -234,7 +234,8 @@ The crate separates domain policy from I/O adapters:
 - `cli` is the driving adapter. `args` builds the `clap` surface and its
   localized help template, `values` holds the shared value checks, `config`
   composes the layers, `l10n` owns the catalogues and locale resolution,
-  `error` carries invocation errors, and `run` is the in-process boundary.
+  `error` carries invocation errors and retains underlying configuration causes
+  through `ErrorSource`/`with_source`, and `run` is the in-process boundary.
   `run::diagnostic` owns localized diagnostic composition and `clap` error
   rewriting, leaving `run::run` to orchestrate parsing, resolution, the
   pipeline, and reporting. `clap`, `ortho_config`, Fluent, and the catalogues

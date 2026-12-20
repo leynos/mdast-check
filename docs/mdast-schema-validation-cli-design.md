@@ -173,22 +173,30 @@ paths, and core value types may derive `serde` for their data shape.
 stages consume, and `PipelineFailure::outcome` maps failures to `RunOutcome`
 while process exit conversion stays at the binary boundary. Roadmap item 1.1.1
 establishes this layout with the modules below; the pipeline stages are
-placeholders until later items fill them.
+placeholders until later items fill them. `cli::config` reads configuration
+files through the injected `ConfigFileSource` port, with `FileSystemSource` as
+the production adapter and in-memory doubles in tests. `Streams` is the only
+route to standard output and error, and `RunEnvironment` is the only route to
+the environment; `src/main.rs` supplies their process-backed implementations.
 
-| Module                  | Responsibility                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `outcome`               | The stable exit-code table (`RunOutcome`), the single owner of process exit codes.                |
-| `app`                   | Domain value types (`ValidationInput`, `ReportOptions`) and the `ValidationPipeline` port.        |
-| `cli`                   | Parse arguments, compose configuration layers, resolve the locale, render messages, map outcomes. |
-| `cli::config`           | Declarative layer composition (`ortho_config`), strict per-source checks, path rebasing.          |
-| `cli::values`           | Shared value checks, so every source accepts the same spellings.                                  |
-| `cli::l10n`             | Message identifiers, catalogues, locale resolution, and localizer construction.                   |
-| `pipeline`              | The driven adapter. Today a `PendingPipeline`; later the document, schema, and validation stages. |
-| `document` (planned)    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.              |
-| `schema` (planned)      | Load JSON Schema or Markdoc-native schema documents and produce a compiled schema input.          |
-| `mdast_model` (planned) | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.            |
-| `validate` (planned)    | Call `json-schema-validator-core`, collect failures, normalize error paths.                       |
-| `diagnostics` (planned) | Map validation failures onto Markdown spans and render `miette` reports or JSON output.           |
+| Module                  | Responsibility                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outcome`               | The stable exit-code table (`RunOutcome`), the single owner of process exit codes.                                                                    |
+| `app`                   | Domain value types (`ValidationInput`, `ReportOptions`) and the `ValidationPipeline` port.                                                            |
+| `cli`                   | Parse arguments, compose configuration layers, resolve the locale, render messages, map outcomes.                                                     |
+| `cli::args`             | The `clap` command surface and its localized help template.                                                                                           |
+| `cli::run`              | The in-process boundary: `RunContext`, `Streams`, `RunEnvironment`, orchestration, and reporting.                                                     |
+| `cli::run::diagnostic`  | Localized diagnostic rendering and `clap` error rewriting.                                                                                            |
+| `cli::error`            | Invocation errors, including retained error sources through `ErrorSource`.                                                                            |
+| `cli::config`           | Declarative layer composition (`ortho_config`), strict per-source checks, path rebasing, and the injected `ConfigFileSource`/`FileSystemSource` edge. |
+| `cli::values`           | Shared value checks, so every source accepts the same spellings.                                                                                      |
+| `cli::l10n`             | Message identifiers, catalogues, locale resolution, and localizer construction.                                                                       |
+| `pipeline`              | The driven adapter. Today a `PendingPipeline`; later the document, schema, and validation stages.                                                     |
+| `document` (planned)    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.                                                                  |
+| `schema` (planned)      | Load JSON Schema or Markdoc-native schema documents and produce a compiled schema input.                                                              |
+| `mdast_model` (planned) | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.                                                                |
+| `validate` (planned)    | Call `json-schema-validator-core`, collect failures, normalize error paths.                                                                           |
+| `diagnostics` (planned) | Map validation failures onto Markdown spans and render `miette` reports or JSON output.                                                               |
 
 _Table 2: Module responsibilities, implemented and planned._
 

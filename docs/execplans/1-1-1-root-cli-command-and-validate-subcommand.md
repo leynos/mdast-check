@@ -748,7 +748,7 @@ Retrospective:
   reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
   connect it.
 - Tolerance deviation: code changed 10,369 net lines against the 3,300 ceiling,
-  while configuration (43 of 90), documentation (1,335 of 1,400), and the
+  while configuration (43 of 90), documentation (1,344 of 1,400), and the
   non-ExecPlan file count (62 of 60, including `Cargo.lock`, three snapshots,
   `src/cli/run/tests_localized_config.rs`, `src/cli/config/tests_source.rs`, and
   `src/cli/run/diagnostic.rs`) are recorded here. The plan requires stopping
@@ -2171,6 +2171,20 @@ negative controls -> the 22 controls from `b35dddf` remain applicable because
   test failed, no compile failure; /tmp/negctl-mdast-check/result-schema-format.txt).
 ```
 
+### Pre-merge Developer Documentation repair gate evidence (2026-12-20)
+
+Documentation-only repair after `e85e090`; Markdown gates ran sequentially with
+output captured under `/tmp` as `/tmp/gate-mdast-check-<gate>.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+```
+
+Rust code, tests, and CodeScene-scored files are unchanged from `e85e090`,
+whose full sequential gates pass; the changed files are documentation only.
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2559,6 +2573,30 @@ the PR conversation without changing the approved interfaces.
 The tolerance counts were refreshed to 10,369 code lines, 43 configuration
 lines, 1,335 documentation lines, and 62 non-ExecPlan files.
 
+### Pre-merge Developer Documentation repair (2026-12-20)
+
+The pre-merge summary for `e85e090` reported the Testing error resolved and two
+warnings: Developer Documentation and Domain Architecture. The Developer
+Documentation warning identified missing architecture entries in the design
+document's module-boundaries table and a minor omission of `ErrorSource` in the
+developers' guide. This repair addresses them without changing runtime
+behaviour; the Domain Architecture warning continues the approved D13 and D14
+interface reconciliation recorded at the earlier pre-merge review.
+
+1. `docs/mdast-schema-validation-cli-design.md` adds `cli::args`, `cli::run`,
+   `cli::run::diagnostic`, and `cli::error` to the module table; states that
+   `cli::config` reads configuration files through the injected
+   `ConfigFileSource` port with `FileSystemSource` as the production adapter
+   and in-memory test doubles; and states that `Streams` is the only route to
+   standard output and error while `RunEnvironment` is the only route to the
+   environment, with `src/main.rs` supplying their process-backed
+   implementations.
+2. `docs/developers-guide.md` notes that `InvocationError` retains underlying
+   configuration causes through `ErrorSource` and `with_source`.
+
+The tolerance counts were refreshed to 10,369 code lines, 43 configuration
+lines, 1,344 documentation lines, and 62 non-ExecPlan files.
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -2889,3 +2927,10 @@ Reuse policy:
   dropping the forwarding assignment, the design document records its accepted
   status, and tolerance counts were refreshed to 10,369 code lines, 43
   configuration lines, 1,335 documentation lines, and 62 non-ExecPlan files.
+- 2026-12-20: Pre-merge Developer Documentation repair recorded: the design
+  module-boundaries table now includes `cli::args`, `cli::run`,
+  `cli::run::diagnostic`, and `cli::error`, describes the injected
+  `ConfigFileSource`/`FileSystemSource` edge and the `Streams`/`RunEnvironment`
+  boundaries, the developers' guide notes `ErrorSource`/`with_source` source
+  retention, and tolerance counts were refreshed to 10,369 code lines, 43
+  configuration lines, 1,344 documentation lines, and 62 non-ExecPlan files.
