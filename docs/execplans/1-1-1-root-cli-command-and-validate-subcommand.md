@@ -707,6 +707,20 @@ completed ExecPlan exists on `main` to compare with.
   0.11.0, the residual English is recorded in ADR 0003 and the users' guide,
   and the leaked-English test lists it as an explicit allowance. Date/Author:
   2026-11-20, second review.
+- D19. Decision: add `tracing = "0.1.45"` as a direct runtime dependency to
+  create the field-free `mdast_check_invocation` span required by formal-review
+  finding 4991003366. The approved plan's dependency list omitted tracing;
+  `ortho_config` depends on tracing internally but does not re-export it, so a
+  direct dependency is required. The caret requirement matches the lockfile's
+  existing tracing version. Date/Author: 2026-12-20, formal-review repair under
+  the user's standing directive to resolve review findings on PR #144; recorded
+  as an explicit plan exception.
+- D20. Decision: in the vendored `docs/ortho-config-users-guide.md`, change
+  only the ADR-0004 link target from the broken relative path to the tagged
+  upstream v0.11.0 URL, satisfying formal-review finding 4991003314 while
+  leaving all vendored prose unchanged. Date/Author: 2026-12-20, formal-review
+  repair under the user's standing directive to resolve review findings on PR
+  #144; recorded as an explicit plan exception.
 
 ## Outcomes & retrospective
 
@@ -2751,6 +2765,16 @@ follow-up items after `966d698`. All are repaired in the commit that follows
 The tolerance counts were refreshed to 11,138 code lines, 43 configuration
 lines, 1,393 documentation lines, and 63 non-ExecPlan files.
 
+The ExecPlan assessment `mdast-check-1-1-1-2026-12-20-c5431dd` found no
+confirmed runtime defect but asked for dispositions of two plan-constraint
+exceptions: the direct `tracing` dependency and the one-line ADR-0004 link
+correction in the vendored guide. Both are recorded as D19 and D20 in the
+Decision log and were adopted under the user's standing directive to resolve
+formal-review findings on PR #144. The 23 seeded-fault controls were rerun on
+`c5431dd`: all 23 were rejected by failing tests without compile failures. The
+ignored `precedence_exhaustive` test was also rerun and passed (1 passed in
+62.55 s).
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -3111,3 +3135,9 @@ Reuse policy:
   constructors, and the source-test argument helper. Tolerance counts were
   refreshed to 11,138 code lines, 43 configuration lines, 1,393 documentation
   lines, and 63 non-ExecPlan files.
+- 2026-12-20: Assessment dispositions recorded: D19 records the direct
+  `tracing` dependency for the invocation span and D20 records the one-line
+  ADR-0004 link correction in the vendored guide, both adopted under the user's
+  standing directive to resolve formal-review findings; the ExecPlan assessment
+  note records the 23 seeded-fault controls rerun on `c5431dd` and the passing
+  ignored `precedence_exhaustive` test.
