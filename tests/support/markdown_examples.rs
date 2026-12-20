@@ -235,6 +235,8 @@ fn is_closing_fence(line: &str, opening: &Fence) -> bool {
 mod tests {
     //! Loader unit tests.
 
+    use rstest::rstest;
+
     use super::{ExampleError, load};
 
     /// A marked `sh` example is extracted.
@@ -288,39 +290,28 @@ mod tests {
         );
     }
 
-    /// A tilde fence is not closed by a bare backtick fence.
-    #[test]
-    fn tilde_fence_ignores_backtick_delimiter() {
-        let markdown = concat!(
-            "<!-- tested-example: run -->\n",
-            "~~~text\n",
-            "```\n",
-            "not closed\n",
-            "~~~\n"
-        );
-        let examples = load(markdown).expect("the tilde fence is balanced");
+    /// A closing fence must match the opening delimiter and length.
+    #[rstest]
+    #[case::tilde_ignores_backtick(
+        "<!-- tested-example: run -->\n~~~text\n```\nnot closed\n~~~\n",
+        "```\nnot closed",
+        "a backtick line must not close a tilde fence"
+    )]
+    #[case::shorter_does_not_close_longer(
+        "<!-- tested-example: run -->\n````text\n```\nstill inside\n````\n",
+        "```\nstill inside",
+        "a shorter fence must remain body text"
+    )]
+    fn closing_fence_matches_opening(
+        #[case] markdown: &str,
+        #[case] expected: &str,
+        #[case] expectation: &str,
+    ) {
+        let examples = load(markdown).expect("the fence is balanced");
         assert_eq!(
             examples.first().map(|e| e.body.as_str()),
-            Some("```\nnot closed"),
-            "a backtick line must not close a tilde fence"
-        );
-    }
-
-    /// A shorter fence does not close a longer opening fence.
-    #[test]
-    fn shorter_fence_does_not_close_a_longer_fence() {
-        let markdown = concat!(
-            "<!-- tested-example: run -->\n",
-            "````text\n",
-            "```\n",
-            "still inside\n",
-            "````\n"
-        );
-        let examples = load(markdown).expect("the four-backtick fence is balanced");
-        assert_eq!(
-            examples.first().map(|e| e.body.as_str()),
-            Some("```\nstill inside"),
-            "a shorter fence must remain body text"
+            Some(expected),
+            "{expectation}"
         );
     }
 

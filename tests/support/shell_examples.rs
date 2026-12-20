@@ -40,14 +40,14 @@ pub(super) fn parse_invocation(identifier: &str, body: &str) -> Result<Invocatio
     })
 }
 
-/// Rejects unsupported shell syntax and folds `\\\n` continuations.
+/// Rejects unsupported shell syntax and removes `\\\n` continuations.
 fn shell_syntax_to_words(body: &str) -> Result<String, String> {
     let mut normalized = String::with_capacity(body.len());
     let mut characters = body.chars().peekable();
     while let Some(character) = characters.next() {
         reject_unsupported_character(character)?;
         if character == '\\' {
-            consume_continuation(&mut characters, &mut normalized)?;
+            consume_continuation(&mut characters)?;
             continue;
         }
         normalized.push(character);
@@ -55,14 +55,12 @@ fn shell_syntax_to_words(body: &str) -> Result<String, String> {
     Ok(normalized)
 }
 
-/// Consumes a backslash-newline continuation, pushing a separating space.
+/// Consumes a backslash-newline continuation without adding whitespace.
 fn consume_continuation(
     characters: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    normalized: &mut String,
 ) -> Result<(), String> {
     if characters.peek() == Some(&'\n') {
         characters.next();
-        normalized.push(' ');
         return Ok(());
     }
     Err("a backslash is only supported in a line continuation".into())
@@ -150,6 +148,27 @@ mod tests {
             invocation.arguments,
             expected.map(str::to_owned),
             "the continued command must be split into its arguments"
+        );
+    }
+
+    /// Continuations join tokens without whitespace and preserve surrounding
+    /// whitespace between tokens.
+    #[test]
+    fn continuations_remove_the_backslash_newline_pair() {
+        let joined = parse_invocation("joined", "mdast-check validate --schema=foo\\\n--quiet")
+            .expect("the continued token is supported");
+        assert_eq!(
+            joined.arguments,
+            ["mdast-check", "validate", "--schema=foo--quiet"].map(str::to_owned),
+            "a continuation inside a token must join it without whitespace"
+        );
+        let separated =
+            parse_invocation("separated", "mdast-check validate \\\n    --schema s.json")
+                .expect("the separated continuation is supported");
+        assert_eq!(
+            separated.arguments,
+            ["mdast-check", "validate", "--schema", "s.json"].map(str::to_owned),
+            "whitespace around a continuation must keep the token boundary"
         );
     }
 }

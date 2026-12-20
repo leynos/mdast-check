@@ -747,7 +747,7 @@ Retrospective:
   `ReportOptions` as the extension point for later renderers; the private
   reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
   connect it.
-- Tolerance deviation: code changed 11,134 net lines against the 3,300 ceiling,
+- Tolerance deviation: code changed 11,138 net lines against the 3,300 ceiling,
   while configuration (43 of 90), documentation (1,393 of 1,400), and the
   non-ExecPlan file count (63 of 60, including `Cargo.lock`, three snapshots,
   `tests/support/shell_examples.rs`, `src/cli/run/tests_localized_config.rs`,
@@ -2222,8 +2222,22 @@ make nixie -> exit 0 (all diagrams validated)
 make workflow-contracts -> exit 0
 ```
 
-Rust code, tests, and CodeScene-scored files are unchanged from the `-2` gate
-run, which passed every gate.
+After the formal-review follow-up repairs produced the final candidate, the
+full sequential gates ran with output under
+`/tmp/gate-mdast-check-<gate>-5.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy -D warnings; Whitaker: 0 findings)
+make test -> exit 0 (336 passed, 0 failed, 1 ignored)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+```
+
+Local CodeScene on the final candidate reports no delta issues and 10.00 for
+every repaired Rust file.
 
 ## Idempotence and recovery
 
@@ -2703,9 +2717,39 @@ and 2162 break `MD013`. Those lines lie between the inline
 reports 0 issues in 21 files. The vendored text was left unchanged, as
 required, apart from the ADR-0004 link.
 
-The tolerance counts were refreshed to 11,134 code lines, 43 configuration
+The tolerance counts were refreshed to 11,138 code lines, 43 configuration
 lines, 1,393 documentation lines, and 63 non-ExecPlan files (including the new
 test-support file and three snapshots).
+
+### Formal review follow-up repair (2026-12-20)
+
+Two review replies and hosted CodeScene check `8974889` identified three
+follow-up items after `966d698`. All are repaired in the commit that follows
+`966d698`:
+
+1. CodeRabbit found `src/cli/args.rs`'s doctest diagnostic said the document
+   flag "must parse" instead of stating that the document argument must remain
+   `-`. The message now says `"the document argument must remain \"-\""`.
+2. CodeRabbit found that `tests/support/shell_examples.rs` replaced a
+   backslash-newline continuation with a space, while a shell removes both
+   characters and joins the surrounding token. `consume_continuation` no longer
+   inserts whitespace, and the new
+   `continuations_remove_the_backslash_newline_pair` test covers continuations
+   inside a token (`--schema=foo\` + newline + `--quiet` becomes
+   `--schema=foo--quiet`) and between tokens (preserving surrounding
+   whitespace).
+3. Hosted CodeScene `8974889` reported code health 9.39 for
+   `tests/support/markdown_examples.rs` and
+   `src/cli/run/tests_localized_config.rs` (Code Duplication) and 9.61 for
+   `src/cli/config/tests_source.rs` (Large Method). The two fence-closing tests
+   became one `#[rstest]` parameterized case; the pseudo and Japanese
+   `ConfigErrorCase` constructors merged into a `localized` helper taking a
+   locale tuple; and the repeated validate argument vector in `tests_source.rs`
+   moved into `validate_args_for`. Local `cs delta 60ac2a6` reports no issues
+   and `cs check` reports 10.00 for each repaired file.
+
+The tolerance counts were refreshed to 11,138 code lines, 43 configuration
+lines, 1,393 documentation lines, and 63 non-ExecPlan files.
 
 ### EP-M0 feasibility probe (2026-12-16)
 
@@ -3059,5 +3103,11 @@ Reuse policy:
   test uses a supported language; the non-UTF-8 property, Markdown example
   loader, users' guide runner, and new shell-example parser were hardened.
   Finding `4991003318` was rebutted with the inline MD013 marker evidence and
-  no vendored edit. Tolerance counts were refreshed to 11,134 code lines, 43
-  configuration lines, 1,393 documentation lines, and 63 non-ExecPlan files.
+  no vendored edit. The formal-review follow-up then corrected the
+  `src/cli/args.rs` doctest diagnostic, made shell continuations remove the
+  backslash-newline pair without inserting whitespace (with joined and
+  separated token tests), and resolved the three hosted CodeScene code-health
+  findings by deduplicating the Markdown fence tests, the locale case
+  constructors, and the source-test argument helper. Tolerance counts were
+  refreshed to 11,138 code lines, 43 configuration lines, 1,393 documentation
+  lines, and 63 non-ExecPlan files.

@@ -6,11 +6,24 @@ use std::cell::{Cell, RefCell};
 use camino::{Utf8Path, Utf8PathBuf};
 use ortho_config::MapEnv;
 
-use super::TestResult;
 use super::tests_fixtures::{parse_validate_args, temp_dir};
 use super::{ConfigFileSource, ConfigFileSourceError, LoadedChain, Sources, resolve};
+use super::{TestError, TestResult};
+use crate::cli::args::ValidateArgs;
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
+
+/// Parses a validate invocation naming `config` as the configuration file.
+fn validate_args_for(config: &str) -> Result<ValidateArgs, TestError> {
+    parse_validate_args(vec![
+        String::from("mdast-check"),
+        String::from("validate"),
+        String::from("--document"),
+        String::from("a.md"),
+        String::from("--config"),
+        String::from(config),
+    ])
+}
 
 /// A file source whose path resolution fails names the requested file.
 #[test]
@@ -30,14 +43,7 @@ fn source_resolution_failure_names_the_file() -> TestResult {
     }
 
     let (_dir, root) = temp_dir()?;
-    let validate_args = parse_validate_args(vec![
-        String::from("mdast-check"),
-        String::from("validate"),
-        String::from("--document"),
-        String::from("a.md"),
-        String::from("--config"),
-        String::from("gone.toml"),
-    ])?;
+    let validate_args = validate_args_for("gone.toml")?;
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
         &validate_args,
@@ -106,14 +112,7 @@ fn injected_source_resolves_without_writing_files() -> TestResult {
         calls: Cell::new(0),
         received: RefCell::new(None),
     };
-    let validate_args = parse_validate_args(vec![
-        String::from("mdast-check"),
-        String::from("validate"),
-        String::from("--document"),
-        String::from("a.md"),
-        String::from("--config"),
-        String::from("virtual.toml"),
-    ])?;
+    let validate_args = validate_args_for("virtual.toml")?;
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
         &validate_args,

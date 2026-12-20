@@ -26,7 +26,11 @@
 //! # fn parse() -> Result<(), clap::Error> {
 //! let cli = Cli::try_parse_from(["mdast-check", "validate", "--document", "-"])?;
 //! let Command::Validate(args) = cli.command;
-//! assert_eq!(args.document.as_deref(), Some("-"), "the document flag must parse");
+//! assert_eq!(
+//!     args.document.as_deref(),
+//!     Some("-"),
+//!     "the document argument must remain \"-\""
+//! );
 //! assert_eq!(args.schema, None, "an omitted schema must stay unset");
 //! # Ok(())
 //! # }

@@ -39,33 +39,24 @@ struct ConfigErrorCase {
     has_pseudo_marker: bool,
 }
 
-/// Builds a pseudo-locale configuration case.
-const fn pseudo(
-    filename: &'static str,
-    contents: &'static str,
-    expected: &'static [&'static str],
-) -> ConfigErrorCase {
-    ConfigErrorCase {
-        language: "qaa",
-        filename,
-        contents,
-        expected,
-        has_pseudo_marker: true,
-    }
-}
+/// The pseudo-locale language and whether its marker is expected.
+const PSEUDO: (&str, bool) = ("qaa", true);
+/// The Japanese language and whether a pseudo-locale marker is expected.
+const JAPANESE: (&str, bool) = ("ja", false);
 
-/// Builds a Japanese configuration case.
-const fn japanese(
+/// Builds a localized configuration case for `locale`.
+const fn localized(
+    locale: (&'static str, bool),
     filename: &'static str,
     contents: &'static str,
     expected: &'static [&'static str],
 ) -> ConfigErrorCase {
     ConfigErrorCase {
-        language: "ja",
+        language: locale.0,
         filename,
         contents,
         expected,
-        has_pseudo_marker: false,
+        has_pseudo_marker: locale.1,
     }
 }
 
@@ -105,42 +96,42 @@ fn run_config_error(
 /// Configuration-file errors render from the selected catalogue and stop before
 /// the pipeline.
 #[rstest]
-#[case::pseudo_malformed(pseudo("c.toml", "not toml at all\n", &["c.toml"]))]
-#[case::pseudo_wrong_type(pseudo(
+#[case::pseudo_malformed(localized(PSEUDO, "c.toml", "not toml at all\n", &["c.toml"]))]
+#[case::pseudo_wrong_type(localized(PSEUDO,
     "c.toml",
     "[cmds.validate]\nfail_fast = \"yes\"\n",
     &["fail_fast"],
 ))]
-#[case::pseudo_unknown_key(pseudo(
+#[case::pseudo_unknown_key(localized(PSEUDO,
     "c.toml",
     "[cmds.validate]\nunknown = true\n",
     &["unknown"],
 ))]
-#[case::pseudo_cmds_array(pseudo("c.toml", "cmds = []\n", &["cmds", "ţáƀļé"]))]
-#[case::pseudo_validate_array(pseudo(
+#[case::pseudo_cmds_array(localized(PSEUDO, "c.toml", "cmds = []\n", &["cmds", "ţáƀļé"]))]
+#[case::pseudo_validate_array(localized(PSEUDO,
     "c.toml",
     "[cmds]\nvalidate = []\n",
     &["validate", "ţáƀļé"],
 ))]
-#[case::pseudo_unsupported(pseudo("c.json", "[cmds.validate]\n", &["c.json"]))]
-#[case::japanese_malformed(japanese("c.toml", "not toml at all\n", &["構成ファイル"]))]
-#[case::japanese_wrong_type(japanese(
+#[case::pseudo_unsupported(localized(PSEUDO, "c.json", "[cmds.validate]\n", &["c.json"]))]
+#[case::japanese_malformed(localized(JAPANESE, "c.toml", "not toml at all\n", &["構成ファイル"]))]
+#[case::japanese_wrong_type(localized(JAPANESE,
     "c.toml",
     "[cmds.validate]\nfail_fast = \"yes\"\n",
     &["構成ファイル"],
 ))]
-#[case::japanese_unknown_key(japanese(
+#[case::japanese_unknown_key(localized(JAPANESE,
     "c.toml",
     "[cmds.validate]\nunknown = true\n",
     &["不明な構成キー"],
 ))]
-#[case::japanese_cmds_array(japanese("c.toml", "cmds = []\n", &["cmds", "テーブル"]))]
-#[case::japanese_validate_array(japanese(
+#[case::japanese_cmds_array(localized(JAPANESE, "c.toml", "cmds = []\n", &["cmds", "テーブル"]))]
+#[case::japanese_validate_array(localized(JAPANESE,
     "c.toml",
     "[cmds]\nvalidate = []\n",
     &["validate", "テーブル"],
 ))]
-#[case::japanese_unsupported(japanese(
+#[case::japanese_unsupported(localized(JAPANESE,
     "c.json",
     "[cmds.validate]\n",
     &["対応していない"],
