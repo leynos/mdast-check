@@ -2185,6 +2185,20 @@ make nixie -> exit 0 (all diagrams validated)
 Rust code, tests, and CodeScene-scored files are unchanged from `e85e090`,
 whose full sequential gates pass; the changed files are documentation only.
 
+### Assessment documentation-path repair gate evidence (2026-12-20)
+
+Documentation-only repair after `e4e6124`; Markdown gates ran sequentially with
+output captured under `/tmp` as `/tmp/gate-mdast-check-<gate>.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+```
+
+Rust code, tests, and CodeScene-scored files are unchanged from `e85e090`,
+whose full sequential gates pass; the changed files are documentation only.
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2597,6 +2611,16 @@ interface reconciliation recorded at the earlier pre-merge review.
 The tolerance counts were refreshed to 10,369 code lines, 43 configuration
 lines, 1,344 documentation lines, and 62 non-ExecPlan files.
 
+### Assessment documentation-path repair (2026-12-20)
+
+The assessment `mdast-check-1-1-1-2026-12-20-e4e6124` confirmed the previous
+documentation repair and reported one remaining documentation error: the
+developers' guide named the production file source `config::FileSystemSource`,
+while the type is `config::file::FileSystemSource` and `config` does not
+re-export it. `docs/developers-guide.md` now uses the qualified path. This is a
+documentation-only correction; runtime behaviour and tolerance counts are
+unchanged.
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -2934,3 +2958,6 @@ Reuse policy:
   boundaries, the developers' guide notes `ErrorSource`/`with_source` source
   retention, and tolerance counts were refreshed to 10,369 code lines, 43
   configuration lines, 1,344 documentation lines, and 62 non-ExecPlan files.
+- 2026-12-20: Assessment documentation-path repair recorded: the developers'
+  guide now uses the qualified `config::file::FileSystemSource` path; runtime
+  behaviour and tolerance counts are unchanged.
