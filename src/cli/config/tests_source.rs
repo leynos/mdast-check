@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use camino::{Utf8Path, Utf8PathBuf};
 use ortho_config::MapEnv;
 
+use super::TestResult;
 use super::tests_fixtures::{parse_validate_args, temp_dir};
 use super::{ConfigFileSource, ConfigFileSourceError, LoadedChain, Sources, resolve};
 use crate::cli::error::InvocationError;
@@ -13,7 +14,7 @@ use crate::cli::l10n::MessageId;
 
 /// A file source whose path resolution fails names the requested file.
 #[test]
-fn source_resolution_failure_names_the_file() {
+fn source_resolution_failure_names_the_file() -> TestResult {
     struct FailingSource;
 
     impl ConfigFileSource for FailingSource {
@@ -28,7 +29,7 @@ fn source_resolution_failure_names_the_file() {
         }
     }
 
-    let (_dir, root) = temp_dir();
+    let (_dir, root) = temp_dir()?;
     let validate_args = parse_validate_args(vec![
         String::from("mdast-check"),
         String::from("validate"),
@@ -36,7 +37,7 @@ fn source_resolution_failure_names_the_file() {
         String::from("a.md"),
         String::from("--config"),
         String::from("gone.toml"),
-    ]);
+    ])?;
     let env = MapEnv::new().with_current_dir(&root);
     let error = resolve(
         &validate_args,
@@ -54,27 +55,29 @@ fn source_resolution_failure_names_the_file() {
         ..
     } = &error
     else {
-        panic!("expected a configuration error, got {error:?}");
+        return Err(format!("expected a configuration error, got {error:?}").into());
     };
-    assert_eq!(
+    ensure_eq!(
         *message,
         MessageId::ConfigFileUnreadable,
         "a non-NotFound resolution failure must report ConfigFileUnreadable"
     );
-    assert_eq!(
-        path, "gone.toml",
+    ensure_eq!(
+        path,
+        "gone.toml",
         "the error must keep the requested configuration path"
     );
-    assert!(chain.is_none(), "this failure has no extends chain");
-    assert!(
+    ensure!(chain.is_none(), "this failure has no extends chain");
+    ensure!(
         std::error::Error::source(&error).is_some(),
         "a resolution failure must retain its I/O source"
     );
+    Ok(())
 }
 
 /// Resolving through an injected source performs no filesystem writes.
 #[test]
-fn injected_source_resolves_without_writing_files() {
+fn injected_source_resolves_without_writing_files() -> TestResult {
     struct InMemorySource {
         calls: Cell<usize>,
         received: RefCell<Option<Utf8PathBuf>>,
@@ -98,7 +101,7 @@ fn injected_source_resolves_without_writing_files() {
         }
     }
 
-    let (_dir, root) = temp_dir();
+    let (_dir, root) = temp_dir()?;
     let source = InMemorySource {
         calls: Cell::new(0),
         received: RefCell::new(None),
@@ -110,7 +113,7 @@ fn injected_source_resolves_without_writing_files() {
         String::from("a.md"),
         String::from("--config"),
         String::from("virtual.toml"),
-    ]);
+    ])?;
     let env = MapEnv::new().with_current_dir(&root);
     let resolved = resolve(
         &validate_args,
@@ -121,17 +124,17 @@ fn injected_source_resolves_without_writing_files() {
         },
     )
     .expect("the injected source resolves the configuration");
-    assert_eq!(
+    ensure_eq!(
         resolved.input.schema.as_str(),
         "/abs/from-source.json",
         "the source value must reach the resolved input"
     );
-    assert_eq!(
+    ensure_eq!(
         source.calls.get(),
         1,
         "resolution must read the source exactly once"
     );
-    assert_eq!(
+    ensure_eq!(
         source.received.borrow().as_deref(),
         Some(root.join("virtual.toml").as_path()),
         "the source receives the path resolved against the working directory"
@@ -139,8 +142,10 @@ fn injected_source_resolves_without_writing_files() {
     let fs = cap_std::fs_utf8::Dir::open_ambient_dir(&root, cap_std::ambient_authority())
         .expect("the temporary directory opens");
     let entries = fs.entries().expect("the temporary directory reads").count();
-    assert_eq!(
-        entries, 0,
+    ensure_eq!(
+        entries,
+        0,
         "resolution must not create files, found {entries} entries"
     );
+    Ok(())
 }

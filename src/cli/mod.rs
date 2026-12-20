@@ -13,7 +13,11 @@
 //! ```rust
 //! use mdast_check::cli::l10n::MessageId;
 //!
-//! assert_eq!(MessageId::MissingSchema.as_str(), "mdast-check-msg-missing-schema");
+//! assert_eq!(
+//!     MessageId::MissingSchema.as_str(),
+//!     "mdast-check-msg-missing-schema",
+//!     "the missing-schema identifier must match the catalogue",
+//! );
 //! ```
 
 pub mod args;

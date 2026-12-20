@@ -13,12 +13,15 @@ use ortho_config::MapEnv;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use super::tests::{RecordingPipeline, run_args};
+use super::tests::{RecordingPipeline, run_args, run_os_args};
 use super::tests_localized::pseudo_catalogues;
-use super::{RunContext, Streams, run};
+use crate::app::pipeline::Verdict;
 use crate::cli::args::Cli;
 use crate::cli::l10n::Catalogues;
 use crate::outcome::RunOutcome;
+
+#[cfg(unix)]
+use std::ffi::OsString;
 
 /// The two locales compared by the property.
 struct LocaleComparison<'a> {
@@ -71,7 +74,7 @@ fn compare_locales(
     locales: &LocaleComparison<'_>,
     counters: &Counters,
 ) -> Result<(), TestCaseError> {
-    let english_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
+    let english_pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
     let (outcome_en, _out_en, _err_en) = run_args(
         tokens,
         &english_pipeline,
@@ -79,7 +82,7 @@ fn compare_locales(
         locales.shipped,
     );
     let calls_en = english_pipeline.calls();
-    let pseudo_pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
+    let pseudo_pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
     let (outcome_qaa, _out_qaa, _err_qaa) =
         run_args(tokens, &pseudo_pipeline, locales.pseudo_env, locales.pseudo);
     let calls_qaa = pseudo_pipeline.calls();
@@ -154,53 +157,97 @@ fn run_outcome_is_locale_independent() {
     }
 }
 
-/// Non-UTF-8 arguments are rejected the same way on every run.
+/// Builds a complete valid invocation with optional extra flags.
+#[cfg(unix)]
+fn utf8_invocation(document: OsString, schema: OsString, flag: Option<&str>) -> Vec<OsString> {
+    let mut argv = vec![
+        OsString::from("mdast-check"),
+        OsString::from("validate"),
+        OsString::from("--document"),
+        document,
+        OsString::from("--schema"),
+        schema,
+    ];
+    if let Some(extra_flag) = flag {
+        argv.push(OsString::from(extra_flag));
+    }
+    argv
+}
+
+/// Returns a token with an invalid byte appended.
+#[cfg(unix)]
+fn corrupt(value: &str, byte: u8) -> OsString {
+    use std::os::unix::ffi::OsStringExt;
+
+    let mut bytes = value.as_bytes().to_vec();
+    bytes.push(byte);
+    OsString::from_vec(bytes)
+}
+
+/// Builds invalid and valid invocations for one generated case.
+#[cfg(unix)]
+fn invalid_utf8_strategy() -> impl Strategy<Value = (Vec<OsString>, Vec<OsString>)> {
+    let optional_flag = prop::sample::select(vec![
+        None,
+        Some("--quiet=false"),
+        Some("--format=json"),
+        Some("--schema-format=markdoc"),
+    ]);
+    (
+        0..2_usize,
+        prop::sample::select(vec![0xff_u8, 0xfe]),
+        optional_flag,
+    )
+        .prop_map(|(slot, byte, flag)| {
+            let (document, schema) = if slot == 0 {
+                (corrupt("a.md", byte), OsString::from("s.json"))
+            } else {
+                (OsString::from("a.md"), corrupt("s.json", byte))
+            };
+            (
+                utf8_invocation(document, schema, flag),
+                utf8_invocation(OsString::from("a.md"), OsString::from("s.json"), flag),
+            )
+        })
+}
+
+/// Non-UTF-8 arguments are rejected and a valid UTF-8 argument reaches the pipeline.
 #[cfg(unix)]
 #[test]
 fn non_utf8_arguments_always_exit_2() {
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
-
     let shipped = Catalogues::shipped();
-    let pipeline = RecordingPipeline::new(Ok(crate::app::pipeline::Verdict::Valid));
+    let env = MapEnv::new();
     let mut runner = TestRunner::new(ProptestConfig {
         cases: 1024,
         ..ProptestConfig::with_source_file("src/cli/run/tests_property.rs")
     });
-    let strategy = prop::collection::vec(
-        prop::sample::select(vec![
-            OsString::from_vec(vec![b'-', b'-', b'd', b'o', b'c', 0xff]),
-            OsString::from_vec(vec![0xff, b'.', b'm', b'd']),
-        ]),
-        0..4,
-    );
     runner
-        .run(&strategy, |tokens| {
-            let mut argv = vec![OsString::from("mdast-check")];
-            argv.extend(tokens.iter().cloned());
-            let mut stdout = Vec::new();
-            let mut stderr = Vec::new();
-            let env = MapEnv::new();
-            let outcome = {
-                let mut context = RunContext {
-                    env: &env,
-                    streams: Streams {
-                        stdout: &mut stdout,
-                        stderr: &mut stderr,
-                    },
-                    pipeline: &pipeline,
-                    catalogues: &shipped,
-                };
-                run(argv, &mut context)
-            };
+        .run(&invalid_utf8_strategy(), |(invalid, valid)| {
+            let invalid_pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
             prop_assert_eq!(
-                outcome,
+                run_os_args(&invalid, &invalid_pipeline, &env, &shipped),
                 RunOutcome::InvalidInvocation,
                 "a non-UTF-8 argument must be an invalid invocation"
             );
+            prop_assert_eq!(
+                invalid_pipeline.calls(),
+                0,
+                "a non-UTF-8 argument must not reach the pipeline"
+            );
+            let valid_pipeline = RecordingPipeline::new(Ok(Verdict::Valid));
+            prop_assert_eq!(
+                run_os_args(&valid, &valid_pipeline, &env, &shipped),
+                RunOutcome::Success,
+                "the valid UTF-8 counterpart must succeed"
+            );
+            prop_assert_eq!(
+                valid_pipeline.calls(),
+                1,
+                "the valid UTF-8 counterpart must call the pipeline once"
+            );
             Ok(())
         })
-        .expect("every non-UTF-8 vector exits 2");
+        .expect("every non-UTF-8 vector exits 2 and its UTF-8 counterpart succeeds");
 }
 
 /// The observed `clap` error kinds all have a required catalogue entry.

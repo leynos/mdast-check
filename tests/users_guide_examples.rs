@@ -15,8 +15,11 @@ use cap_std::fs_utf8::Dir;
 
 #[path = "support/markdown_examples.rs"]
 mod markdown_examples;
+#[path = "support/shell_examples.rs"]
+mod shell_examples;
 
 use markdown_examples::{Example, load};
+use shell_examples::{Invocation, parse_invocation};
 
 /// The user-facing documents whose examples must run.
 const DOCUMENTS: [(&str, &str); 2] = [
@@ -58,10 +61,11 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
     let dir = tempfile::tempdir()?;
     seed_toml_examples(dir.path(), examples)?;
     for (index, example) in examples.iter().enumerate() {
+        let recorded_exit = expected_exit(name, example)?;
         if example.language != "sh" {
             continue;
         }
-        let exit_code = expected_exit(name, example)?.ok_or_else(|| {
+        let exit_code = recorded_exit.ok_or_else(|| {
             format!(
                 "{name}: sh example {} has no recorded exit code",
                 example.identifier
@@ -74,6 +78,7 @@ fn run_document(name: &str, examples: &[Example]) -> TestResult {
             example,
             expected_exit: exit_code,
             expected_stderr: expected.as_deref(),
+            expected_stdout: expected_stdout(example),
         })?;
     }
     Ok(())
@@ -94,6 +99,15 @@ fn expected_exit(name: &str, example: &Example) -> Result<Option<i32>, TestError
         "toml" => toml_data(name, example),
         "text" => Ok(None),
         other => Err(format!("{name}: unknown example language {other}").into()),
+    }
+}
+
+/// Returns the stdout substring a `sh` example must print, if any.
+fn expected_stdout(example: &Example) -> Option<&'static str> {
+    match example.identifier.as_str() {
+        "locale-japanese" => Some("検証"),
+        "locale-fallback" => Some("Markdown document"),
+        _ => None,
     }
 }
 
@@ -158,54 +172,6 @@ fn write_example(fs: &Dir, example: &Example) -> TestResult {
     Ok(())
 }
 
-/// The leading environment assignments and arguments of one shell example.
-struct Invocation {
-    /// `NAME=value` tokens preceding the command.
-    variables: Vec<(String, String)>,
-    /// The program and its arguments.
-    arguments: Vec<String>,
-}
-
-/// Parses one example body into its environment assignments and arguments.
-///
-/// A user's guide example may set environment variables inline, as a shell
-/// does; those reach the child through `Command::env`, not as arguments. Shell
-/// metacharacters are rejected, because the runner executes no shell.
-fn parse_invocation(example: &Example) -> Invocation {
-    let command_line = example.body.replace("\\\n", " ");
-    let mut variables = Vec::new();
-    let mut arguments = Vec::new();
-    for token in command_line.split_whitespace() {
-        if arguments.is_empty()
-            && let Some((name, value)) = assignment(token)
-        {
-            variables.push((name, value));
-            continue;
-        }
-        arguments.push(token.to_owned());
-    }
-    Invocation {
-        variables,
-        arguments,
-    }
-}
-
-/// Reads a leading `NAME=value` assignment, if `token` is one.
-fn assignment(token: &str) -> Option<(String, String)> {
-    let (name, value) = token.split_once('=')?;
-    is_variable_name(name).then(|| (name.to_owned(), value.to_owned()))
-}
-
-/// Returns whether `name` is a POSIX-style environment variable name.
-fn is_variable_name(name: &str) -> bool {
-    let mut characters = name.chars();
-    let Some(first) = characters.next() else {
-        return false;
-    };
-    (first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
-}
-
 /// One `sh` example invocation and the behaviour it must produce.
 struct CommandRun<'a> {
     /// The document the example came from.
@@ -218,11 +184,13 @@ struct CommandRun<'a> {
     expected_exit: i32,
     /// An optional substring the standard error must contain.
     expected_stderr: Option<&'a str>,
+    /// An optional substring standard output must contain.
+    expected_stdout: Option<&'a str>,
 }
 
-/// Runs one `sh` example and checks its exit code and optional stderr.
+/// Runs one `sh` example and checks its exit code, streams, and optional stderr.
 fn run_command(run: &CommandRun<'_>) -> TestResult {
-    let invocation = parse_invocation(run.example);
+    let invocation = parse_invocation(&run.example.identifier, &run.example.body)?;
     let program = invocation.arguments.first().map_or("", String::as_str);
     if !is_mdast_check_program(program) {
         return Err(format!(
@@ -254,7 +222,7 @@ fn build_command(root: &Path, invocation: &Invocation) -> Result<Command, TestEr
     Ok(command)
 }
 
-/// Checks a completed example's exit code and expected standard error.
+/// Checks a completed example's exit code and expected output streams.
 fn check_output(run: &CommandRun<'_>, output: &std::process::Output) -> TestResult {
     let actual_exit = output.status.code().unwrap_or(-1);
     if actual_exit != run.expected_exit {
@@ -264,15 +232,57 @@ fn check_output(run: &CommandRun<'_>, output: &std::process::Output) -> TestResu
         )
         .into());
     }
-    if let Some(expected) = run.expected_stderr {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if !stderr.contains(expected) {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if let Some(expected) = run.expected_stderr
+        && !stderr.contains(expected)
+    {
+        return Err(format!(
+            "{}: example {} must print {expected:?} to standard error, got {stderr:?}",
+            run.name, run.example.identifier
+        )
+        .into());
+    }
+    if run.expected_stdout.is_some() && !stderr.is_empty() {
+        return Err(format!(
+            "{}: example {} must not print to standard error, got {stderr:?}",
+            run.name, run.example.identifier
+        )
+        .into());
+    }
+    if let Some(expected) = run.expected_stdout {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !stdout.contains(expected) {
             return Err(format!(
-                "{}: example {} must print {expected:?}, got {stderr:?}",
+                "{}: example {} must print {expected:?} to standard output, got {stdout:?}",
                 run.name, run.example.identifier
             )
             .into());
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! Direct tests for example identifier validation.
+
+    use super::{Example, expected_exit};
+
+    /// Unknown data identifiers are rejected even though they are not run.
+    #[test]
+    fn unknown_toml_identifier_is_rejected() {
+        let example = Example {
+            identifier: "unknown-toml".to_owned(),
+            language: "toml".to_owned(),
+            body: "x = 1".to_owned(),
+        };
+        let error = expected_exit("guide", &example)
+            .expect_err("an unknown TOML identifier must be rejected");
+        assert!(
+            error
+                .to_string()
+                .contains("unknown toml example identifier"),
+            "unexpected error: {error}"
+        );
+    }
 }

@@ -22,14 +22,18 @@
 //!     schema_format: Some(SchemaFormat::Json),
 //!     fail_fast: false,
 //! };
-//! assert_eq!(input.schema.as_str(), "schema.json");
+//! assert_eq!(input.schema.as_str(), "schema.json", "the schema path is kept verbatim");
 //!
 //! let options = ReportOptions {
 //!     format: OutputFormat::Json,
 //!     max_errors: NonZeroUsize::new(3),
 //!     quiet: true,
 //! };
-//! assert_eq!(options.max_errors.map(|n| n.get()), Some(3));
+//! assert_eq!(
+//!     options.max_errors.map(|n| n.get()),
+//!     Some(3),
+//!     "the max_errors cap must round-trip through the options",
+//! );
 //! ```
 
 use std::num::NonZeroUsize;
@@ -60,10 +64,15 @@ impl DocumentSource {
     ///
     /// use mdast_check::app::settings::DocumentSource;
     ///
-    /// assert_eq!(DocumentSource::from_argument("-"), DocumentSource::Stdin);
+    /// assert_eq!(
+    ///     DocumentSource::from_argument("-"),
+    ///     DocumentSource::Stdin,
+    ///     "a dash must select standard input",
+    /// );
     /// assert_eq!(
     ///     DocumentSource::from_argument("notes.md"),
     ///     DocumentSource::Path(Utf8PathBuf::from("notes.md")),
+    ///     "a path argument must select that path",
     /// );
     /// ```
     #[must_use]
@@ -94,8 +103,8 @@ impl SchemaFormat {
     /// ```rust
     /// use mdast_check::app::settings::SchemaFormat;
     ///
-    /// assert_eq!(SchemaFormat::Json.as_str(), "json");
-    /// assert_eq!(SchemaFormat::Markdoc.as_str(), "markdoc");
+    /// assert_eq!(SchemaFormat::Json.as_str(), "json", "JSON spells as json");
+    /// assert_eq!(SchemaFormat::Markdoc.as_str(), "markdoc", "Markdoc spells as markdoc");
     /// ```
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -112,8 +121,12 @@ impl SchemaFormat {
     /// ```rust
     /// use mdast_check::app::settings::SchemaFormat;
     ///
-    /// assert_eq!(SchemaFormat::parse("markdoc"), Some(SchemaFormat::Markdoc));
-    /// assert_eq!(SchemaFormat::parse("yaml"), None);
+    /// assert_eq!(
+    ///     SchemaFormat::parse("markdoc"),
+    ///     Some(SchemaFormat::Markdoc),
+    ///     "markdoc must parse to Markdoc",
+    /// );
+    /// assert_eq!(SchemaFormat::parse("yaml"), None, "yaml is not a schema format");
     /// ```
     #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
@@ -144,8 +157,8 @@ impl OutputFormat {
     /// ```rust
     /// use mdast_check::app::settings::OutputFormat;
     ///
-    /// assert_eq!(OutputFormat::Human.as_str(), "human");
-    /// assert_eq!(OutputFormat::Json.as_str(), "json");
+    /// assert_eq!(OutputFormat::Human.as_str(), "human", "human spells as human");
+    /// assert_eq!(OutputFormat::Json.as_str(), "json", "JSON spells as json");
     /// ```
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -162,8 +175,12 @@ impl OutputFormat {
     /// ```rust
     /// use mdast_check::app::settings::OutputFormat;
     ///
-    /// assert_eq!(OutputFormat::parse("human"), Some(OutputFormat::Human));
-    /// assert_eq!(OutputFormat::parse("yaml"), None);
+    /// assert_eq!(
+    ///     OutputFormat::parse("human"),
+    ///     Some(OutputFormat::Human),
+    ///     "human must parse to Human",
+    /// );
+    /// assert_eq!(OutputFormat::parse("yaml"), None, "yaml is not an output format");
     /// ```
     #[must_use]
     pub fn parse(value: &str) -> Option<Self> {
@@ -211,9 +228,9 @@ impl ReportOptions {
     /// use mdast_check::app::settings::{OutputFormat, ReportOptions};
     ///
     /// let defaults = ReportOptions::defaults();
-    /// assert_eq!(defaults.format, OutputFormat::Human);
-    /// assert_eq!(defaults.max_errors, None);
-    /// assert!(!defaults.quiet);
+    /// assert_eq!(defaults.format, OutputFormat::Human, "default format must be human");
+    /// assert_eq!(defaults.max_errors, None, "there is no default error cap");
+    /// assert!(!defaults.quiet, "default reporting must not be quiet");
     /// ```
     #[must_use]
     pub const fn defaults() -> Self {

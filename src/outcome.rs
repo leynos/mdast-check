@@ -19,9 +19,13 @@
 //! ```rust
 //! use mdast_check::outcome::RunOutcome;
 //!
-//! assert_eq!(RunOutcome::Success.exit_code(), 0);
-//! assert_eq!(RunOutcome::InvalidInvocation.exit_code(), 2);
-//! assert_ne!(RunOutcome::Success.exit_code(), RunOutcome::ValidationFailed.exit_code());
+//! assert_eq!(RunOutcome::Success.exit_code(), 0, "success must exit 0");
+//! assert_eq!(RunOutcome::InvalidInvocation.exit_code(), 2, "invalid invocation must exit 2");
+//! assert_ne!(
+//!     RunOutcome::Success.exit_code(),
+//!     RunOutcome::ValidationFailed.exit_code(),
+//!     "success and validation failure must have distinct codes",
+//! );
 //! ```
 
 /// The single outcome of one `mdast-check` run.
@@ -66,9 +70,13 @@ impl RunOutcome {
     /// ```rust
     /// use mdast_check::outcome::RunOutcome;
     ///
-    /// assert_eq!(RunOutcome::SchemaFailure.exit_code(), 3);
-    /// assert_eq!(RunOutcome::MarkdownParseFailure.exit_code(), 4);
-    /// assert_eq!(RunOutcome::InternalFailure.exit_code(), 5);
+    /// assert_eq!(RunOutcome::SchemaFailure.exit_code(), 3, "schema failure must exit 3");
+    /// assert_eq!(
+    ///     RunOutcome::MarkdownParseFailure.exit_code(),
+    ///     4,
+    ///     "Markdown parse failure must exit 4",
+    /// );
+    /// assert_eq!(RunOutcome::InternalFailure.exit_code(), 5, "internal failure must exit 5");
     /// ```
     #[must_use]
     pub const fn exit_code(self) -> u8 {

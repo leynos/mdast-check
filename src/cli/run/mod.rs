@@ -39,7 +39,11 @@
 //!     catalogues: &Catalogues::shipped(),
 //! };
 //! let outcome = run(["mdast-check", "validate", "--document", "a.md", "--schema", "s.json"], &mut context);
-//! assert_eq!(outcome, RunOutcome::InternalFailure);
+//! assert_eq!(
+//!     outcome,
+//!     RunOutcome::InternalFailure,
+//!     "the placeholder pipeline must report an internal failure",
+//! );
 //! ```
 
 use std::io::Write;
@@ -124,7 +128,11 @@ pub struct RunContext<'a> {
 ///     pipeline: &PendingPipeline,
 ///     catalogues: &Catalogues::shipped(),
 /// };
-/// assert_eq!(run(["mdast-check", "--help"], &mut context), RunOutcome::Success);
+/// assert_eq!(
+///     run(["mdast-check", "--help"], &mut context),
+///     RunOutcome::Success,
+///     "a help request must succeed",
+/// );
 /// ```
 #[must_use]
 pub fn run<I, T>(args: I, context: &mut RunContext<'_>) -> RunOutcome
@@ -145,6 +153,10 @@ where
     I: IntoIterator<Item = T>,
     T: Into<std::ffi::OsString> + Clone,
 {
+    // The span deliberately captures no fields: arguments, environment values,
+    // and configuration contents must not enter tracing output by default.
+    let span = tracing::info_span!("mdast_check_invocation");
+    let _entered = span.enter();
     let language = resolve_locale(context.env, context.catalogues);
     let localizer = build_localizer(&language, context.catalogues);
 

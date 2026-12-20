@@ -7,6 +7,9 @@ defaults, an optional `--config` file chain, environment variables, and the
 command line, using `ortho-config` v0.11.0's declarative merge API, with every
 layer checked before it is merged.
 
+Amended on 20 December 2026 (clarification of the configuration-key checklist);
+see [Amendments](#amendments).
+
 ## Date
 
 2026-12-16.
@@ -130,8 +133,9 @@ names.
   cannot take its document from a file or the environment.
 - Every value rejection names its source, which informal merge attempts on the
   stale branch failed to do.
-- New keys must be added in four places: the strict file struct, the merged
-  struct, `cli::values`, and the catalogue.
+- New keys must be added in every place listed under
+  [Add or change a configuration key](../developers-guide.md#add-or-change-a-configuration-key);
+  see [Amendments](#amendments).
 
 ## Known risks and limitations
 
@@ -149,3 +153,14 @@ names.
 
 Re-evaluate this decision when `ortho-config` gains explicit-file support for
 subcommands, or when it offers per-source error attribution after a merge.
+
+## Amendments
+
+### 20 December 2026: configuration-key checklist
+
+The original consequence stated that new keys "must be added in four places:
+the strict file struct, the merged struct, `cli::values`, and the catalogue".
+The implementation also requires the `cli::args::ValidateArgs` flag, the
+environment suffix in `cli::config::env::SUFFIXES`, the file-error type table,
+the tests, and the users' guide key tables. The authoritative checklist is
+[Add or change a configuration key](../developers-guide.md#add-or-change-a-configuration-key).

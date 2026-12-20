@@ -14,6 +14,7 @@ use ortho_config::MapEnv;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
+use super::TestResult;
 use super::tests_fixtures::parse_validate_args;
 use super::{FILE_SYSTEM, Sources, ValidateConfig, resolve_layers};
 use crate::cli::values::{
@@ -239,20 +240,18 @@ fn actual_value(merged: &ValidateConfig, key: &str) -> Option<String> {
 }
 
 /// Checks one row against the oracle using production layer composition.
-fn check_row(row: &Row) {
+fn check_row(row: &Row) -> TestResult {
     let mut inputs = RowInputs::new();
     for (key, class) in KEYS.iter().zip(row.iter()) {
         inputs.add_key(key, *class);
     }
-    let file_value: ortho_config::serde_json::Value =
-        ortho_config::toml::from_str(&inputs.toml).expect("the in-memory TOML parses");
+    let file_value: ortho_config::serde_json::Value = ortho_config::toml::from_str(&inputs.toml)?;
     let layer = super::file::check_file_in(
         &file_value,
         camino::Utf8PathBuf::from("c.toml"),
         camino::Utf8Path::new("."),
-    )
-    .expect("the file layer passes the real check");
-    let validate_args = parse_validate_args(inputs.argv);
+    )?;
+    let validate_args = parse_validate_args(inputs.argv)?;
     let merged = resolve_layers(
         &validate_args,
         vec![layer],
@@ -261,23 +260,23 @@ fn check_row(row: &Row) {
             scan: &inputs.env,
             files: &FILE_SYSTEM,
         },
-    )
-    .expect("production composition merges the layers");
+    )?;
     for (key, class) in KEYS.iter().zip(row.iter()) {
         let expected = expected_value(key, *class).or_else(|| default_value(key));
         let actual = actual_value(&merged, key);
-        assert_eq!(
-            actual, expected,
+        ensure_eq!(
+            actual,
+            expected,
             "key {key} in row {row:?} must resolve to {expected:?}"
         );
     }
     if merged.schema.is_some() {
-        let resolved = super::Resolved::from_merged(merged, Some("a.md"))
-            .expect("the resolved view builds when a schema is present");
+        let resolved = super::Resolved::from_merged(merged, Some("a.md"))?;
         let actual = resolved.input.schema_format.map(|f| f.as_str().to_owned());
         let expected = expected_value("schema_format", row[1]);
-        assert_eq!(actual, expected, "row {row:?} must pass schema_format");
+        ensure_eq!(actual, expected, "row {row:?} must pass schema_format");
     }
+    Ok(())
 }
 
 /// Records the ordered class pair of `first` and `second` for one array row.
@@ -290,16 +289,16 @@ fn record_pair(pairs: &mut BTreeSet<(u8, u8)>, row: &Row, first: usize, second: 
 
 /// Every row of the 64-row covering array matches the oracle.
 #[test]
-fn precedence_matches_oracle() {
+fn precedence_matches_oracle() -> TestResult {
     let rows = covering_array();
-    assert_eq!(rows.len(), 64, "the array must have 64 rows");
+    ensure_eq!(rows.len(), 64, "the array must have 64 rows");
     for (first, first_key) in KEYS.iter().enumerate() {
         for (second, second_key) in KEYS.iter().enumerate().skip(first + 1) {
             let mut pairs = BTreeSet::new();
             for row in &rows {
                 record_pair(&mut pairs, row, first, second);
             }
-            assert_eq!(
+            ensure_eq!(
                 pairs.len(),
                 64,
                 "keys {first_key} and {second_key} must cover all 64 class pairs"
@@ -307,8 +306,9 @@ fn precedence_matches_oracle() {
         }
     }
     for row in &rows {
-        check_row(row);
+        check_row(row)?;
     }
+    Ok(())
 }
 
 /// A random class vector also matches the oracle.
@@ -325,8 +325,7 @@ fn precedence_property() {
     runner
         .run(&strategy, |classes| {
             let row: Row = classes.map(KeyClass::from_number);
-            check_row(&row);
-            Ok(())
+            check_row(&row).map_err(|error| TestCaseError::fail(error.to_string()))
         })
         .expect("every sampled class vector matches the oracle");
 }
@@ -346,18 +345,19 @@ fn advance(counter: &mut [u8; 6]) -> bool {
 /// The full `8^6` class space matches the oracle when run explicitly.
 #[test]
 #[ignore = "exhaustive; run explicitly with --ignored precedence_exhaustive"]
-fn precedence_exhaustive() {
+fn precedence_exhaustive() -> TestResult {
     let mut counter = [0_u8; 6];
     let mut count = 0_u64;
     loop {
         let row: Row = counter.map(KeyClass::from_number);
-        check_row(&row);
+        check_row(&row)?;
         count += 1;
         if !advance(&mut counter) {
             break;
         }
     }
-    assert_eq!(count, 262_144, "the full space must be visited once");
+    ensure_eq!(count, 262_144, "the full space must be visited once");
+    Ok(())
 }
 
 /// Every witness the array uses passes the shared value checks.

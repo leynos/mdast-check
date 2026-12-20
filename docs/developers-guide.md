@@ -238,11 +238,14 @@ The crate separates domain policy from I/O adapters:
   through `ErrorSource`/`with_source`, and `run` is the in-process boundary.
   `run::diagnostic` owns localized diagnostic composition and `clap` error
   rewriting, leaving `run::run` to orchestrate parsing, resolution, the
-  pipeline, and reporting. `clap`, `ortho_config`, Fluent, and the catalogues
-  appear only here. The configuration-file edge is injected too:
-  `config::ConfigFileSource` owns path canonicalization and `extends` chain
-  loading, with `config::file::FileSystemSource` as the production
-  implementation and in-memory test doubles supplied through `Sources::files`.
+  pipeline, and reporting. `run_with_config_files` enters an
+  `mdast_check_invocation` tracing span with no captured fields, so an
+  invocation's steps share one scope without logging arguments or configuration
+  contents. `clap`, `ortho_config`, Fluent, and the catalogues appear only
+  here. The configuration-file edge is injected too: `config::ConfigFileSource`
+  owns path canonicalization and `extends` chain loading, with
+  `config::file::FileSystemSource` as the production implementation and
+  in-memory test doubles supplied through `Sources::files`.
 - `pipeline` is the driven adapter. Today it holds `PendingPipeline`, which
   reports that validation is unimplemented; roadmap item 1.3.2 replaces it.
 

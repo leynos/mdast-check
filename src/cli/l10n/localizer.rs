@@ -13,7 +13,10 @@
 //! let catalogues = Catalogues::shipped();
 //! let localizer = build_localizer(&ortho_config::langid!("en"), &catalogues);
 //! let text = render(localizer.as_ref(), MessageId::MissingSchema);
-//! assert!(text.contains("schema"));
+//! assert!(
+//!     text.contains("schema"),
+//!     "the rendered message must mention the schema",
+//! );
 //! ```
 
 use std::collections::HashMap;
@@ -47,7 +50,7 @@ use super::catalogue::Catalogues;
 /// let text = localizer
 ///     .lookup(MessageId::MissingSchema.as_str(), None)
 ///     .expect("Japanese defines the missing-schema message");
-/// assert!(!text.is_empty());
+/// assert!(!text.is_empty(), "the Japanese message must not be empty");
 /// ```
 #[must_use]
 pub fn build_localizer(
@@ -103,6 +106,7 @@ fn consumer_bundle(
 /// assert_eq!(
 ///     render(localizer.as_ref(), MessageId::ValidationUnavailable),
 ///     "Document validation is not implemented yet.",
+///     "the English catalogue must render the validation-unavailable text",
 /// );
 /// ```
 #[must_use]
@@ -127,7 +131,10 @@ pub fn render(localizer: &dyn Localizer, message: MessageId) -> String {
 ///     MessageId::EnvUnknownVariable,
 ///     &[("variable", "MDAST_CHECK_CMDS_VALIDATE_FAILFAST")],
 /// );
-/// assert!(text.contains("MDAST_CHECK_CMDS_VALIDATE_FAILFAST"));
+/// assert!(
+///     text.contains("MDAST_CHECK_CMDS_VALIDATE_FAILFAST"),
+///     "the unknown variable name must be interpolated",
+/// );
 /// ```
 #[must_use]
 pub fn render_with(

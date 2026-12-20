@@ -15,11 +15,11 @@
 //! use mdast_check::app::settings::SchemaFormat;
 //!
 //! let source = DocumentSource::from_argument("-");
-//! assert!(matches!(source, DocumentSource::Stdin));
-//! assert_eq!(OutputFormat::Human.as_str(), "human");
-//! assert_eq!(SchemaFormat::Json.as_str(), "json");
+//! assert!(matches!(source, DocumentSource::Stdin), "a dash selects standard input");
+//! assert_eq!(OutputFormat::Human.as_str(), "human", "human is the human spelling");
+//! assert_eq!(SchemaFormat::Json.as_str(), "json", "json is the JSON spelling");
 //! let options = ReportOptions::defaults();
-//! assert_eq!(options.format, OutputFormat::Human);
+//! assert_eq!(options.format, OutputFormat::Human, "the default output format is human");
 //! ```
 
 pub mod pipeline;

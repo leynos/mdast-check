@@ -20,8 +20,12 @@
 //! use mdast_check::cli::l10n::MessageId;
 //!
 //! let error = InvocationError::missing_schema();
-//! assert_eq!(error.message(), Some(MessageId::MissingSchema));
-//! assert!(error.arguments().is_empty());
+//! assert_eq!(
+//!     error.message(),
+//!     Some(MessageId::MissingSchema),
+//!     "a missing schema must render the missing-schema message",
+//! );
+//! assert!(error.arguments().is_empty(), "a missing schema takes no arguments");
 //! ```
 
 use std::sync::Arc;
@@ -128,6 +132,7 @@ impl InvocationError {
     /// assert_eq!(
     ///     InvocationError::missing_schema().message(),
     ///     Some(MessageId::MissingSchema),
+    ///     "a missing schema must render the missing-schema message",
     /// );
     /// ```
     #[must_use]
@@ -159,6 +164,7 @@ impl InvocationError {
     /// assert_eq!(
     ///     error.arguments(),
     ///     vec![("variable", "MDAST_CHECK_CMDS_VALIDATE_SCHEMA".to_owned())],
+    ///     "a non-UTF-8 environment error must interpolate its variable name",
     /// );
     /// ```
     #[must_use]
@@ -191,7 +197,10 @@ impl InvocationError {
     /// ```ignore
     /// use mdast_check::cli::error::InvocationError;
     ///
-    /// assert!(InvocationError::missing_schema().usage_error().is_none());
+    /// assert!(
+    ///     InvocationError::missing_schema().usage_error().is_none(),
+    ///     "a missing schema is not a usage error",
+    /// );
     /// ```
     #[must_use]
     pub(crate) fn usage_error(&self) -> Option<&clap::Error> {
@@ -248,7 +257,11 @@ mod tests {
             value: "xml".to_owned(),
             message: MessageId::ValueInvalidFormat,
         };
-        assert_eq!(error.message(), Some(MessageId::ValueInvalidFormat));
+        assert_eq!(
+            error.message(),
+            Some(MessageId::ValueInvalidFormat),
+            "the value error must carry its format message"
+        );
         assert_eq!(
             error.arguments(),
             vec![("key", "--format".to_owned()), ("value", "xml".to_owned()),],
@@ -300,7 +313,11 @@ mod tests {
             message: MessageId::ConfigExpectedBoolean,
             source: None,
         };
-        assert_eq!(error.message(), Some(MessageId::ConfigExpectedBoolean));
+        assert_eq!(
+            error.message(),
+            Some(MessageId::ConfigExpectedBoolean),
+            "the wrong-type error must carry its expected-boolean message"
+        );
         assert_eq!(
             error.arguments(),
             vec![

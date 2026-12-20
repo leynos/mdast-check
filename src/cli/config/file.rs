@@ -27,7 +27,11 @@
 //!
 //! let value = json!({ "schema": "s.json" });
 //! let rebased = rebase_schema(value, camino::Utf8Path::new("/conf"));
-//! assert_eq!(rebased["schema"], "/conf/s.json");
+//! assert_eq!(
+//!     rebased["schema"],
+//!     "/conf/s.json",
+//!     "a relative schema must rebase against the configuration directory",
+//! );
 //! ```
 
 use camino::{Utf8Path, Utf8PathBuf};
@@ -205,7 +209,11 @@ fn unreadable_config(path: &Utf8Path) -> InvocationError {
 /// use ortho_config::serde_json::json;
 ///
 /// let absolute = json!({ "schema": "/etc/s.json" });
-/// assert_eq!(rebase_schema(absolute.clone(), camino::Utf8Path::new("/conf")), absolute);
+/// assert_eq!(
+///     rebase_schema(absolute.clone(), camino::Utf8Path::new("/conf")),
+///     absolute,
+///     "an absolute schema must stay unchanged",
+/// );
 /// ```
 #[must_use]
 pub(crate) fn rebase_schema(mut value: Map<String, Value>, dir: &Utf8Path) -> Map<String, Value> {

@@ -8,10 +8,11 @@
 //! loader, Markdown parser, and validator arrive in roadmap items 1.2.1 to
 //! 1.3.2.
 //!
-//! [`PipelineFailure`] is deliberately provisional and carries no free text:
-//! every message the CLI prints is rendered from the message catalogue, so the
-//! failure only needs to say which category it belongs to. Roadmap item 1.1.2
-//! replaces this enum with the crate's error taxonomy.
+//! [`PipelineFailure`] is deliberately provisional: its `Display` output is
+//! diagnostic text for logs and error sources, while every message the CLI
+//! prints is rendered from the message catalogue, so the failure still only
+//! says which category it belongs to. Roadmap item 1.1.2 replaces this enum
+//! with the crate's error taxonomy.
 //!
 //! # Examples
 //!
@@ -19,8 +20,12 @@
 //! use mdast_check::app::pipeline::{PipelineFailure, Verdict};
 //! use mdast_check::outcome::RunOutcome;
 //!
-//! assert_eq!(PipelineFailure::Schema.outcome(), RunOutcome::SchemaFailure);
-//! assert_eq!(Verdict::Valid, Verdict::Valid);
+//! assert_eq!(
+//!     PipelineFailure::Schema.outcome(),
+//!     RunOutcome::SchemaFailure,
+//!     "a schema failure must map to the schema outcome",
+//! );
+//! assert_eq!(Verdict::Valid, Verdict::Valid, "a valid verdict equals itself");
 //! ```
 
 use crate::outcome::RunOutcome;
@@ -38,20 +43,24 @@ pub enum Verdict {
 ///
 /// Provisional: roadmap item 1.1.2 replaces this with the crate's error
 /// taxonomy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PipelineFailure {
     /// The schema document is invalid or unsupported.
+    #[error("the schema document is invalid or unsupported")]
     Schema,
     /// The Markdown document could not be parsed.
+    #[error("the Markdown document could not be parsed")]
     MarkdownParse,
     /// An unexpected internal failure, classified by kind.
+    #[error("internal pipeline failure: {0}")]
     Internal(InternalFailureKind),
 }
 
 /// The kinds of internal failure the pipeline can report.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum InternalFailureKind {
     /// The validation pipeline is not implemented in this release.
+    #[error("validation is unavailable in this release")]
     ValidationUnavailable,
 }
 
@@ -67,10 +76,12 @@ impl PipelineFailure {
     /// assert_eq!(
     ///     PipelineFailure::MarkdownParse.outcome(),
     ///     RunOutcome::MarkdownParseFailure,
+    ///     "a parse failure must map to the Markdown outcome",
     /// );
     /// assert_eq!(
     ///     PipelineFailure::Internal(InternalFailureKind::ValidationUnavailable).outcome(),
     ///     RunOutcome::InternalFailure,
+    ///     "an internal failure must map to the internal outcome",
     /// );
     /// ```
     #[must_use]

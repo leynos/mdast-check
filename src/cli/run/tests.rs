@@ -75,6 +75,27 @@ pub(super) fn run_args(
     )
 }
 
+/// Runs an `OsString` argument vector and returns its outcome.
+pub(super) fn run_os_args(
+    argv: &[std::ffi::OsString],
+    pipeline: &dyn ValidationPipeline,
+    env: &MapEnv,
+    catalogues: &Catalogues,
+) -> RunOutcome {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut context = RunContext {
+        env,
+        streams: Streams {
+            stdout: &mut stdout,
+            stderr: &mut stderr,
+        },
+        pipeline,
+        catalogues,
+    };
+    run(argv.iter().cloned(), &mut context)
+}
+
 /// Every pipeline verdict maps to its outcome and calls the pipeline once.
 #[rstest]
 #[case::valid(Ok(Verdict::Valid), RunOutcome::Success)]

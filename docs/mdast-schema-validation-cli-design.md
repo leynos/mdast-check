@@ -202,8 +202,8 @@ _Table 2: Module responsibilities, implemented and planned._
 
 The name `validate` is reserved for the validator wrapper, so the application
 core is `app` rather than `validate`, and a subcommand or adapter never takes
-that name. `cli` has no back-edge into `app`; `app` has no outgoing dependency
-on any adapter.
+that name. `cli` is the driving adapter and depends on `app`'s contracts, but
+`app` has no dependency on `cli` or on any other adapter.
 
 ### Composition root and argument reading (D18)
 
@@ -410,9 +410,11 @@ that keeps one source of truth per language and lets any language be selected.
 Identifiers follow `ortho-config`'s scheme: `mdast-check-about`,
 `mdast-check-validate-args-<arg>-help`, `clap-error-<kind>`, and
 `mdast-check-msg-*`. The writing rules, terminology, and translation workflow
-are in the
-[localization style guide](localization-styleguide.md), [glossary](localization-glossary.md),
-and [translator's guide](translators-guide.md).
+are in the localization documentation set:
+
+- [localization style guide](localization-styleguide.md)
+- [glossary](localization-glossary.md)
+- [translator's guide](translators-guide.md)
 
 ## Validation pipeline
 
@@ -579,6 +581,10 @@ The first release does not need full tracing infrastructure, but it should
 support predictable debugging:
 
 - `RUST_LOG`-controlled debug logs around schema loading and validation stages,
+- an `mdast_check_invocation` tracing span around the run boundary so parsing,
+  configuration resolution, pipeline execution, and reporting share one
+  invocation scope; it captures no arguments, environment values, or
+  configuration contents,
 - optional `--format json` output for editor or CI tooling,
 - snapshot-friendly deterministic ordering of reported errors,
 - no colour or terminal-width dependency in snapshot tests unless explicitly

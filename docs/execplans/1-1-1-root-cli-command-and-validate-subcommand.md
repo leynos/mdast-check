@@ -747,15 +747,16 @@ Retrospective:
   `ReportOptions` as the extension point for later renderers; the private
   reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
   connect it.
-- Tolerance deviation: code changed 10,369 net lines against the 3,300 ceiling,
-  while configuration (43 of 90), documentation (1,344 of 1,400), and the
-  non-ExecPlan file count (62 of 60, including `Cargo.lock`, three snapshots,
-  `src/cli/run/tests_localized_config.rs`, `src/cli/config/tests_source.rs`, and
-  `src/cli/run/diagnostic.rs`) are recorded here. The plan requires stopping
-  at the code and file ceilings; implementation and the assessment repairs
-  continued under the user's standing directive to complete the task and merge
-  the pull request. That directive is recorded here as explicit acceptance of
-  the tolerance deviation for this delivery.
+- Tolerance deviation: code changed 11,134 net lines against the 3,300 ceiling,
+  while configuration (43 of 90), documentation (1,393 of 1,400), and the
+  non-ExecPlan file count (63 of 60, including `Cargo.lock`, three snapshots,
+  `tests/support/shell_examples.rs`, `src/cli/run/tests_localized_config.rs`,
+  `src/cli/config/tests_source.rs`, and `src/cli/run/diagnostic.rs`) are
+  recorded here. The plan requires stopping at the code and file ceilings;
+  implementation and the assessment and formal-review repairs continued under
+  the user's standing directive to complete the task and merge the pull
+  request. That directive is recorded here as explicit acceptance of the
+  tolerance deviation for this delivery.
 
 First design review (2026-11-20, against the 0.8.0 draft): "proceed with
 conditions"; adopted typed per-source layers, banned ambient loaders, the split
@@ -2199,6 +2200,31 @@ make nixie -> exit 0 (all diagrams validated)
 Rust code, tests, and CodeScene-scored files are unchanged from `e85e090`,
 whose full sequential gates pass; the changed files are documentation only.
 
+### Formal review repair gate evidence (2026-12-20)
+
+Repair candidate based on `60ac2a6`. After the last code change, the full
+sequential gates ran with output under `/tmp/gate-mdast-check-<gate>-2.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make lint -> exit 0 (yamllint; actionlint; cargo doc --no-deps; cargo clippy -D warnings; Whitaker: 0 findings)
+make test -> exit 0 (335 passed, 0 failed, 1 ignored)
+cargo test --doc -> exit 0 (42 passed, 0 failed, 10 ignored)
+```
+
+After the final ExecPlan and documentation update, the Markdown gates ran
+sequentially with output under `/tmp/gate-mdast-check-<gate>-3.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+```
+
+Rust code, tests, and CodeScene-scored files are unchanged from the `-2` gate
+run, which passed every gate.
+
 ## Idempotence and recovery
 
 All steps are re-runnable. Tests write only to `tempfile` directories through
@@ -2621,6 +2647,66 @@ re-export it. `docs/developers-guide.md` now uses the qualified path. This is a
 documentation-only correction; runtime behaviour and tolerance counts are
 unchanged.
 
+### Formal CodeRabbit review repair (2026-12-20)
+
+The formal CodeRabbit review of `60ac2a6` (`CHANGES_REQUESTED`, 30 inline
+findings) and the concurrent Codex P1 finding on the same head were checked
+against current source. All accepted findings are repaired in the commit that
+follows `60ac2a6`:
+
+1. **Assertion diagnostics.** Every listed doctest and unit assertion now
+   carries a message stating the failed expectation, including the CLI,
+   localization, configuration, outcome, settings, and pipeline examples.
+   `src/cli/config/mod.rs` defines test-only `ensure!` and `ensure_eq!` macros
+   so Result-returning configuration tests keep diagnostics without tripping
+   Clippy's `panic_in_result_fn`.
+2. **Configuration test fidelity.** `tests_fixtures.rs` helpers now return
+   `TestResult` and propagate errors; configuration tests propagate fixture
+   failures with `?` and use the assertion macros. `tests_files.rs` checks a
+   valid JSON document for the unsupported-format refusal, so the test still
+   rejects a repaired JSON parser and distinguishes unsupported input from
+   malformed input.
+3. **Documentation corrections.** ADR 0002 gains an amendment linking the
+   developers' guide's complete configuration-key checklist while preserving
+   the accepted decision history. ADR 0003 and the translators' guide now
+   distinguish an application message's identifier fallback from the
+   parser-error fallback to `clap`'s English. The design document corrects the
+   adapter dependency direction, wraps its localization links, and records the
+   invocation span. The vendored guide's ADR-0004 link points at the tagged
+   upstream copy. Second-person prose is removed from the users' and
+   translators' guides.
+4. **Port errors and observability.** `PipelineFailure` and
+   `InternalFailureKind` derive `thiserror::Error` with static diagnostic
+   messages, while the CLI continues to render catalogue text.
+   `run_with_config_files` now enters the field-free `mdast_check_invocation`
+   span, and a test subscriber verifies the span name, zero declared fields,
+   pipeline depth, and exit.
+5. **Catalogue and locale checks.** `defined_message_ids` inspects parsed
+   Fluent definitions through `FluentResource` and `FluentBundle` instead of
+   matching substrings; a regression test rejects comment and message-value
+   lookalikes. The C-locale suppression case uses `LANGUAGE=ja` so removing the
+   guard changes the assertion's result.
+6. **Behavioural and example runners.** The non-UTF-8 property builds a valid
+   `validate` invocation, corrupts one required value, asserts zero pipeline
+   calls, and verifies the UTF-8 counterpart succeeds. The Markdown example
+   loader invalidates a marker followed by prose and matches closing fence
+   delimiters and lengths; tests cover both cases. The users' guide runner
+   validates every example identifier before skipping data examples and asserts
+   stdout for the Japanese and fallback locale examples while rejecting stderr.
+   A new `tests/support/shell_examples.rs` parser rejects unsupported shell
+   metacharacters and accepts assignments and continuations.
+
+Finding `4991003318` reports that `docs/ortho-config-users-guide.md` lines 2155
+and 2162 break `MD013`. Those lines lie between the inline
+`<!-- markdownlint-disable MD013 -->` marker at line 2143 and its matching
+`<!-- markdownlint-enable MD013 -->` marker at line 2174; `make markdownlint`
+reports 0 issues in 21 files. The vendored text was left unchanged, as
+required, apart from the ADR-0004 link.
+
+The tolerance counts were refreshed to 11,134 code lines, 43 configuration
+lines, 1,393 documentation lines, and 63 non-ExecPlan files (including the new
+test-support file and three snapshots).
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -2818,14 +2904,15 @@ where
     T: Into<std::ffi::OsString> + Clone;
 ```
 
-`PipelineFailure` carries no free text, because every message the CLI prints is
-rendered from the catalogue; later items add structured payloads that the CLI
-renders. `ReportOptions` is resolved and validated by `run` and stored on the
-resolved configuration; the private reporting function takes it again as the
-extension point for 2.1.2, 2.2.1, and 2.2.2, and tests of `resolve` assert its
-values. `CatalogueError` derives `thiserror::Error`. `Catalogues::from_sources`
-is the approved public seam for injecting test catalogues; no `#[cfg(test)]`
-seam is needed.
+`PipelineFailure` carries no user-facing free text, because every message the
+CLI prints is rendered from the catalogue; its `Display` implementation (from
+`thiserror::Error`) is diagnostic text for logs and error sources only. Later
+items add structured payloads that the CLI renders. `ReportOptions` is resolved
+and validated by `run` and stored on the resolved configuration; the private
+reporting function takes it again as the extension point for 2.1.2, 2.2.1, and
+2.2.2, and tests of `resolve` assert its values. `CatalogueError` derives
+`thiserror::Error`. `Catalogues::from_sources` is the approved public seam for
+injecting test catalogues; no `#[cfg(test)]` seam is needed.
 
 Reuse policy:
 
@@ -2961,3 +3048,16 @@ Reuse policy:
 - 2026-12-20: Assessment documentation-path repair recorded: the developers'
   guide now uses the qualified `config::file::FileSystemSource` path; runtime
   behaviour and tolerance counts are unchanged.
+- 2026-12-20: Formal CodeRabbit review repair recorded: assertion diagnostics
+  were added across doctests and unit tests; configuration fixtures became
+  fallible and the unsupported-JSON test uses valid JSON; ADR 0002, ADR 0003,
+  the design document, the translators' and users' guides, and the vendored
+  guide's ADR-0004 link were corrected; `PipelineFailure` and
+  `InternalFailureKind` derive `thiserror::Error`; `run_with_config_files`
+  enters the field-free `mdast_check_invocation` tracing span with a test
+  subscriber; catalogue definitions are parsed through Fluent; the C-locale
+  test uses a supported language; the non-UTF-8 property, Markdown example
+  loader, users' guide runner, and new shell-example parser were hardened.
+  Finding `4991003318` was rebutted with the inline MD013 marker evidence and
+  no vendored edit. Tolerance counts were refreshed to 11,134 code lines, 43
+  configuration lines, 1,393 documentation lines, and 63 non-ExecPlan files.

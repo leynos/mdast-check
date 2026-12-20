@@ -3,7 +3,7 @@
 This guide is for people who run `mdast-check` to check a Markdown document
 against a JSON Schema. It covers release 0.1.0, an early-adopter release whose
 command-line interface, configuration keys, and message wording may change
-before 1.0. Pin the version if you depend on them.
+before 1.0. Dependants should pin the version.
 
 Two things are deliberately unfinished in this release, and this guide states
 them plainly rather than burying them: the validation pipeline is not
@@ -93,7 +93,7 @@ named on the command line wins. A cycle, a missing parent, or a malformed file
 is an error that names the file.
 
 Only a file named by `--config` is read. `mdast-check` does not search the
-working directory, your home directory, or XDG directories for configuration in
+working directory, the home directory, or XDG directories for configuration in
 this release. The name `.mdast-check.toml` is reserved for that discovery when
 it arrives.
 
@@ -159,7 +159,7 @@ MDAST_CHECK_CMDS_VALIDATE_FORMAT=json \
     --schema schema/article.json --format human
 ```
 
-Here `--format human` beats the environment's `json`. A flag you do not supply
+Here `--format human` beats the environment's `json`. An omitted flag
 contributes nothing, so an unset `--format` does not mask the environment or a
 file.
 
@@ -176,7 +176,7 @@ target/debug/mdast-check validate --document docs/article.md --schema schema/art
 
 ## Choose the language of help and messages
 
-Help text, argument-parsing errors, and every other message follow your locale.
+Help text, argument-parsing errors, and every other message follow the locale.
 Resolution reads, in this order, the first non-empty of `LC_ALL`,
 `LC_MESSAGES`, and `LANG`. If that value is `C` or `POSIX`, English is used and
 `LANGUAGE` is ignored. Otherwise the colon-separated entries of `LANGUAGE` are

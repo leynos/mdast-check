@@ -20,8 +20,8 @@
 //! use mdast_check::cli::l10n::pseudo::pseudo_locale_source;
 //!
 //! let source = pseudo_locale_source("msg-id = Hello { $name }.");
-//! assert!(source.contains("⟦"));
-//! assert!(source.contains("{ $name }"));
+//! assert!(source.contains("⟦"), "the value must be wrapped in a pseudo marker");
+//! assert!(source.contains("{ $name }"), "the placeable must be preserved");
 //! # }
 //! ```
 
@@ -38,8 +38,8 @@
 /// use mdast_check::cli::l10n::pseudo::pseudo_locale_source;
 ///
 /// let source = pseudo_locale_source("a = One\nb = Two\n");
-/// assert!(source.contains("a = ⟦"));
-/// assert!(source.contains("b = ⟦"));
+/// assert!(source.contains("a = ⟦"), "the first message must be wrapped");
+/// assert!(source.contains("b = ⟦"), "the second message must be wrapped");
 /// # }
 /// ```
 #[must_use]

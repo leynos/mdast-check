@@ -25,8 +25,47 @@
 //! use mdast_check::cli::config::defaults_layer;
 //!
 //! let defaults = defaults_layer();
-//! assert_eq!(defaults["format"], "human");
+//! assert_eq!(
+//!     defaults["format"],
+//!     "human",
+//!     "the default format must be human",
+//! );
 //! ```
+
+#[cfg(test)]
+macro_rules! ensure {
+    ($condition:expr, $($arg:tt)+) => {
+        if !$condition {
+            return Err(format!($($arg)+).into());
+        }
+    };
+}
+
+#[cfg(test)]
+macro_rules! ensure_eq {
+    ($actual:expr, $expected:expr, $($arg:tt)+) => {
+        match (&$actual, &$expected) {
+            (__ensure_left, __ensure_right) if __ensure_left != __ensure_right => {
+                return Err(format!(
+                    "{}: expected {:?}, got {:?}",
+                    format!($($arg)+),
+                    __ensure_right,
+                    __ensure_left
+                )
+                .into());
+            }
+            _ => {}
+        }
+    };
+}
+
+/// A test-setup or assertion failure returned through `Result`.
+#[cfg(test)]
+pub(crate) type TestError = Box<dyn std::error::Error>;
+
+/// A test result carrying a [`TestError`].
+#[cfg(test)]
+pub(crate) type TestResult<T = ()> = Result<T, TestError>;
 
 pub(crate) mod env;
 pub(crate) mod file;
@@ -167,9 +206,9 @@ pub(crate) struct ValidateConfig {
 /// use mdast_check::cli::config::defaults_layer;
 ///
 /// let defaults = defaults_layer();
-/// assert_eq!(defaults["fail_fast"], false);
-/// assert_eq!(defaults["quiet"], false);
-/// assert_eq!(defaults["format"], "human");
+/// assert_eq!(defaults["fail_fast"], false, "fail_fast must default to false");
+/// assert_eq!(defaults["quiet"], false, "quiet must default to false");
+/// assert_eq!(defaults["format"], "human", "format must default to human");
 /// ```
 #[must_use]
 pub(crate) fn defaults_layer() -> ortho_config::serde_json::Value {

@@ -109,11 +109,12 @@ impl<'a> Loader<'a> {
             self.pending = Some(identifier);
             return Ok(index + 1);
         }
-        if let Some(language) = fence_language(line) {
-            let (example, next) = self.read_example(index, language)?;
+        if let Some(opening) = fence_opening(line) {
+            let (example, next) = self.read_example(index, opening)?;
             self.add_example(example)?;
             return Ok(next);
         }
+        self.pending = None;
         Ok(index + 1)
     }
 
@@ -121,24 +122,24 @@ impl<'a> Loader<'a> {
     fn read_example(
         &mut self,
         index: usize,
-        language: String,
+        opening: Fence,
     ) -> Result<(Example, usize), ExampleError> {
         let line_number = index + 1;
         let identifier = self
             .pending
             .take()
             .ok_or(ExampleError::Unmarked { line: line_number })?;
-        if !matches!(language.as_str(), "sh" | "toml" | "text") {
+        if !matches!(opening.language.as_str(), "sh" | "toml" | "text") {
             return Err(ExampleError::UnknownLanguage {
                 line: line_number,
-                language,
+                language: opening.language,
             });
         }
-        let (body, next) = self.fence_body(index + 1, line_number)?;
+        let (body, next) = self.fence_body(index + 1, line_number, &opening)?;
         Ok((
             Example {
                 identifier,
-                language,
+                language: opening.language,
                 body,
             },
             next,
@@ -160,13 +161,17 @@ impl<'a> Loader<'a> {
         Ok(())
     }
 
-    /// Collects a fenced body until its closing fence.
-    fn fence_body(&self, start: usize, fence_line: usize) -> Result<(String, usize), ExampleError> {
+    /// Collects a fenced body until a closing fence matching `opening`.
+    fn fence_body(
+        &self,
+        start: usize,
+        fence_line: usize,
+        opening: &Fence,
+    ) -> Result<(String, usize), ExampleError> {
         let mut body = Vec::new();
         let mut index = start;
         while let Some(current) = self.lines.get(index).copied() {
-            let line = current.trim();
-            if line == "```" || line == "~~~" {
+            if is_closing_fence(current.trim(), opening) {
                 return Ok((body.join("\n"), index + 1));
             }
             body.push(current);
@@ -174,6 +179,16 @@ impl<'a> Loader<'a> {
         }
         Err(ExampleError::Unterminated { line: fence_line })
     }
+}
+
+/// One fence opener: its delimiter, length, and language tag.
+struct Fence {
+    /// The delimiter character, either a backtick or a tilde.
+    delimiter: char,
+    /// How many delimiter characters opened the fence.
+    length: usize,
+    /// The trimmed language tag after the delimiter.
+    language: String,
 }
 
 /// Reads a marker line, returning its identifier.
@@ -186,12 +201,34 @@ fn marker_identifier(line: &str) -> Option<String> {
     Some(identifier)
 }
 
-/// Reads a fence opening line, returning its language.
-fn fence_language(line: &str) -> Option<String> {
-    let rest = line
-        .strip_prefix("```")
-        .or_else(|| line.strip_prefix("~~~"))?;
-    Some(rest.trim().to_owned())
+/// Reads a fence opening line, returning its delimiter, length, and language.
+fn fence_opening(line: &str) -> Option<Fence> {
+    let delimiter = line.chars().next()?;
+    if delimiter != '`' && delimiter != '~' {
+        return None;
+    }
+    let length = line.chars().take_while(|c| *c == delimiter).count();
+    if length < 3 {
+        return None;
+    }
+    let language = line
+        .chars()
+        .skip(length)
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    Some(Fence {
+        delimiter,
+        length,
+        language,
+    })
+}
+
+/// Returns whether `line` closes `opening`: same delimiter, at least as long,
+/// and nothing but whitespace after it.
+fn is_closing_fence(line: &str, opening: &Fence) -> bool {
+    let count = line.chars().take_while(|c| *c == opening.delimiter).count();
+    count >= opening.length && line.chars().skip(count).all(char::is_whitespace)
 }
 
 #[cfg(test)]
@@ -206,11 +243,20 @@ mod tests {
         let markdown = "<!-- tested-example: run -->\n```sh\nmdast-check --help\n```\n";
         let examples = load(markdown).expect("the document loads");
         assert_eq!(examples.len(), 1, "one example is extracted");
-        assert_eq!(examples.first().map(|e| e.identifier.as_str()), Some("run"));
-        assert_eq!(examples.first().map(|e| e.language.as_str()), Some("sh"));
+        assert_eq!(
+            examples.first().map(|e| e.identifier.as_str()),
+            Some("run"),
+            "the marker identifier must be preserved"
+        );
+        assert_eq!(
+            examples.first().map(|e| e.language.as_str()),
+            Some("sh"),
+            "the fence language must be preserved"
+        );
         assert_eq!(
             examples.first().map(|e| e.body.as_str()),
-            Some("mdast-check --help")
+            Some("mdast-check --help"),
+            "the fence body must be extracted"
         );
     }
 
@@ -221,7 +267,60 @@ mod tests {
         let examples = load(markdown).expect("the document loads");
         assert_eq!(
             examples.first().map(|e| e.body.as_str()),
-            Some("mdast-check --help")
+            Some("mdast-check --help"),
+            "a tilde fence body must be extracted"
+        );
+    }
+
+    /// A marker followed by prose does not apply to a later fence.
+    #[test]
+    fn rejects_marker_followed_by_prose() {
+        let markdown = concat!(
+            "<!-- tested-example: run -->\n",
+            "Prose between the marker and the fence.\n",
+            "```sh\n",
+            "mdast-check --help\n",
+            "```\n"
+        );
+        assert!(
+            matches!(load(markdown), Err(ExampleError::Unmarked { line: 3 })),
+            "a marker must immediately precede its fence"
+        );
+    }
+
+    /// A tilde fence is not closed by a bare backtick fence.
+    #[test]
+    fn tilde_fence_ignores_backtick_delimiter() {
+        let markdown = concat!(
+            "<!-- tested-example: run -->\n",
+            "~~~text\n",
+            "```\n",
+            "not closed\n",
+            "~~~\n"
+        );
+        let examples = load(markdown).expect("the tilde fence is balanced");
+        assert_eq!(
+            examples.first().map(|e| e.body.as_str()),
+            Some("```\nnot closed"),
+            "a backtick line must not close a tilde fence"
+        );
+    }
+
+    /// A shorter fence does not close a longer opening fence.
+    #[test]
+    fn shorter_fence_does_not_close_a_longer_fence() {
+        let markdown = concat!(
+            "<!-- tested-example: run -->\n",
+            "````text\n",
+            "```\n",
+            "still inside\n",
+            "````\n"
+        );
+        let examples = load(markdown).expect("the four-backtick fence is balanced");
+        assert_eq!(
+            examples.first().map(|e| e.body.as_str()),
+            Some("```\nstill inside"),
+            "a shorter fence must remain body text"
         );
     }
 

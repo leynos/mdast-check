@@ -11,6 +11,7 @@ use ortho_config::MapEnv;
 use rstest::rstest;
 
 use super::ConfigKey;
+use super::TestResult;
 use super::tests_fixtures::{parse_validate_args, resolve_in, temp_dir, write_config};
 use super::{FILE_SYSTEM, Resolved, Sources, resolve};
 use crate::cli::error::InvocationError;
@@ -75,39 +76,39 @@ fn base_args(key: ConfigKey) -> Vec<String> {
 }
 
 /// Resolves one value supplied by the command line.
-fn via_cli(root: &Utf8Path, case: &ValueCase) -> Result<Resolved, InvocationError> {
+fn via_cli(root: &Utf8Path, case: &ValueCase) -> TestResult<Resolved> {
     let mut argv = base_args(case.key);
     argv.push(format!("{}={}", case.key.flag(), case.value));
-    let validate_args = parse_validate_args(argv);
-    resolve_in(root, &validate_args)
+    let validate_args = parse_validate_args(argv)?;
+    Ok(resolve_in(root, &validate_args)?)
 }
 
 /// Resolves one value supplied by the environment.
-fn via_env(case: &ValueCase) -> Result<Resolved, InvocationError> {
-    let validate_args = parse_validate_args(base_args(case.key));
+fn via_env(case: &ValueCase) -> TestResult<Resolved> {
+    let validate_args = parse_validate_args(base_args(case.key))?;
     let env = MapEnv::new().with_var(case.key.env_name(), case.value);
-    resolve(
+    Ok(resolve(
         &validate_args,
         &Sources {
             env: &env,
             scan: &env,
             files: &FILE_SYSTEM,
         },
-    )
+    )?)
 }
 
 /// Resolves one value supplied by a configuration file.
-fn via_file(root: &Utf8Path, case: &ValueCase) -> Result<Resolved, InvocationError> {
+fn via_file(root: &Utf8Path, case: &ValueCase) -> TestResult<Resolved> {
     let contents = format!("[cmds.validate]\n{}", toml_body(case.key, case.value));
-    let config = write_config(root, "c.toml", &contents);
+    let config = write_config(root, "c.toml", &contents)?;
     let mut argv = base_args(case.key);
     argv.extend([String::from("--config"), config.to_string()]);
-    let validate_args = parse_validate_args(argv);
-    resolve_in(root, &validate_args)
+    let validate_args = parse_validate_args(argv)?;
+    Ok(resolve_in(root, &validate_args)?)
 }
 
 /// Checks one source's result against the expected acceptance.
-fn assert_outcome(source: Source, case: &ValueCase, result: &Result<Resolved, InvocationError>) {
+fn assert_outcome(source: Source, case: &ValueCase, result: &TestResult<Resolved>) {
     let label = source.label(case.key);
     match case.expected_error {
         None => {
@@ -121,8 +122,11 @@ fn assert_outcome(source: Source, case: &ValueCase, result: &Result<Resolved, In
             let error = result
                 .as_ref()
                 .expect_err("an invalid value must be rejected");
+            let invocation = error
+                .downcast_ref::<InvocationError>()
+                .expect("a value rejection must be an invocation error");
             assert_eq!(
-                error.message(),
+                invocation.message(),
                 Some(expected),
                 "{label} must reject with {expected:?}"
             );
@@ -145,8 +149,8 @@ fn assert_outcome(source: Source, case: &ValueCase, result: &Result<Resolved, In
 #[case::quiet_invalid(ValueCase { key: ConfigKey::Quiet, value: "1", expected_error: Some(MessageId::ValueInvalidBoolean) })]
 #[case::max_errors_valid(ValueCase { key: ConfigKey::MaxErrors, value: "3", expected_error: None })]
 #[case::max_errors_zero(ValueCase { key: ConfigKey::MaxErrors, value: "0", expected_error: Some(MessageId::ValueNotPositive) })]
-fn values_are_checked_uniformly(#[case] case: ValueCase) {
-    let (_dir, root) = temp_dir();
+fn values_are_checked_uniformly(#[case] case: ValueCase) -> TestResult {
+    let (_dir, root) = temp_dir()?;
     assert_outcome(Source::Cli, &case, &via_cli(&root, &case));
     assert_outcome(Source::Env, &case, &via_env(&case));
     let file_representable = !matches!(
@@ -159,35 +163,37 @@ fn values_are_checked_uniformly(#[case] case: ValueCase) {
     if file_representable {
         assert_outcome(Source::File, &case, &via_file(&root, &case));
     }
+    Ok(())
 }
 
 /// An empty `--document` value is rejected before the pipeline boundary.
 #[test]
-fn empty_document_is_rejected() {
-    let (_dir, root) = temp_dir();
+fn empty_document_is_rejected() -> TestResult {
+    let (_dir, root) = temp_dir()?;
     let validate_args = parse_validate_args(vec![
         String::from("mdast-check"),
         String::from("validate"),
         String::from("--document"),
         String::new(),
         String::from("--schema=/abs/s.json"),
-    ]);
+    ])?;
     let error = resolve_in(&root, &validate_args).expect_err("an empty document is rejected");
     let InvocationError::Value { key, message, .. } = &error else {
-        panic!("expected a value error, got {error:?}");
+        return Err(format!("expected a value error, got {error:?}").into());
     };
-    assert_eq!(key, "--document", "the error must name --document");
-    assert_eq!(
+    ensure_eq!(key, "--document", "the error must name --document");
+    ensure_eq!(
         *message,
         MessageId::ValueEmpty,
         "an empty document must report ValueEmpty"
     );
+    Ok(())
 }
 
 /// A non-UTF-8 environment value is rejected and names the variable.
 #[cfg(unix)]
 #[test]
-fn non_utf8_environment_value_is_rejected() {
+fn non_utf8_environment_value_is_rejected() -> TestResult {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
@@ -197,9 +203,10 @@ fn non_utf8_environment_value_is_rejected() {
     env.insert(name, value);
     let error = super::env::layer(&env).expect_err("a non-UTF-8 value is rejected");
     let InvocationError::EnvNonUtf8 { variable } = &error else {
-        panic!("expected an EnvNonUtf8 error, got {error:?}");
+        return Err(format!("expected an EnvNonUtf8 error, got {error:?}").into());
     };
-    assert_eq!(variable, name, "the error must name the variable");
+    ensure_eq!(variable, name, "the error must name the variable");
+    Ok(())
 }
 
 /// A raw scan source for testing non-UTF-8 variable names on Unix.
@@ -218,7 +225,7 @@ impl ortho_config::ScanEnvSource for RawScanEnv {
 /// A non-UTF-8 name under the exact prefix is rejected as an unknown variable.
 #[cfg(unix)]
 #[test]
-fn non_utf8_environment_name_under_prefix_is_rejected() {
+fn non_utf8_environment_name_under_prefix_is_rejected() -> TestResult {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
@@ -228,16 +235,17 @@ fn non_utf8_environment_name_under_prefix_is_rejected() {
     let error =
         super::env::layer(&scan).expect_err("a non-UTF-8 name under the prefix is rejected");
     let InvocationError::EnvUnknownVariable { variable } = &error else {
-        panic!("expected an EnvUnknownVariable error, got {error:?}");
+        return Err(format!("expected an EnvUnknownVariable error, got {error:?}").into());
     };
-    assert!(
+    ensure!(
         variable.starts_with(super::env::PREFIX),
         "the error must name the prefixed variable, got {variable:?}"
     );
-    assert!(
+    ensure!(
         variable.contains('\u{FFFD}'),
         "the invalid byte must be shown lossily, got {variable:?}"
     );
+    Ok(())
 }
 
 /// A non-UTF-8 name outside the prefix is ignored.

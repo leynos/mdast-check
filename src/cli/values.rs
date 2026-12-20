@@ -18,12 +18,22 @@
 //! use mdast_check::cli::l10n::MessageId;
 //! use mdast_check::cli::values::{ParsedValue, check_format, check_positive};
 //!
-//! assert_eq!(check_format("json"), ParsedValue::Ok(OutputFormat::Json));
-//! assert!(matches!(check_format("yaml"), ParsedValue::Invalid(..)));
-//! assert!(matches!(
-//!     check_positive("0"),
-//!     ParsedValue::Invalid(MessageId::ValueNotPositive),
-//! ));
+//! assert_eq!(
+//!     check_format("json"),
+//!     ParsedValue::Ok(OutputFormat::Json),
+//!     "json is an accepted output format",
+//! );
+//! assert!(
+//!     matches!(check_format("yaml"), ParsedValue::Invalid(..)),
+//!     "yaml is not an accepted output format",
+//! );
+//! assert!(
+//!     matches!(
+//!         check_positive("0"),
+//!         ParsedValue::Invalid(MessageId::ValueNotPositive),
+//!     ),
+//!     "zero must be rejected as not positive",
+//! );
 //! ```
 
 use std::num::NonZeroUsize;
@@ -53,8 +63,8 @@ impl<T> ParsedValue<T> {
     /// ```rust
     /// use mdast_check::cli::values::{ParsedValue, check_boolean};
     ///
-    /// assert_eq!(check_boolean("true").ok(), Some(true));
-    /// assert_eq!(check_boolean("1").ok(), None);
+    /// assert_eq!(check_boolean("true").ok(), Some(true), "true is accepted");
+    /// assert_eq!(check_boolean("1").ok(), None, "1 is not an accepted boolean");
     /// ```
     #[must_use]
     pub fn ok(self) -> Option<T> {
@@ -76,11 +86,20 @@ impl<T> ParsedValue<T> {
 /// use mdast_check::cli::l10n::MessageId;
 /// use mdast_check::cli::values::{ParsedValue, check_schema};
 ///
-/// assert_eq!(check_schema("schema.json"), ParsedValue::Ok("schema.json"));
-/// assert_eq!(check_schema(""), ParsedValue::Invalid(MessageId::ValueEmpty));
+/// assert_eq!(
+///     check_schema("schema.json"),
+///     ParsedValue::Ok("schema.json"),
+///     "a regular schema path is accepted",
+/// );
+/// assert_eq!(
+///     check_schema(""),
+///     ParsedValue::Invalid(MessageId::ValueEmpty),
+///     "an empty schema is rejected as empty",
+/// );
 /// assert_eq!(
 ///     check_schema("-"),
 ///     ParsedValue::Invalid(MessageId::ValueSchemaDashReserved),
+///     "a dash schema is reserved for the document",
 /// );
 /// ```
 #[must_use]
@@ -104,8 +123,16 @@ pub fn check_schema(value: &str) -> ParsedValue<&str> {
 /// use mdast_check::cli::l10n::MessageId;
 /// use mdast_check::cli::values::{ParsedValue, check_non_empty};
 ///
-/// assert_eq!(check_non_empty("article.md"), ParsedValue::Ok("article.md"));
-/// assert_eq!(check_non_empty(""), ParsedValue::Invalid(MessageId::ValueEmpty));
+/// assert_eq!(
+///     check_non_empty("article.md"),
+///     ParsedValue::Ok("article.md"),
+///     "a non-empty document path is accepted",
+/// );
+/// assert_eq!(
+///     check_non_empty(""),
+///     ParsedValue::Invalid(MessageId::ValueEmpty),
+///     "an empty document is rejected",
+/// );
 /// ```
 #[must_use]
 pub const fn check_non_empty(value: &str) -> ParsedValue<&str> {
@@ -125,10 +152,15 @@ pub const fn check_non_empty(value: &str) -> ParsedValue<&str> {
 /// use mdast_check::cli::l10n::MessageId;
 /// use mdast_check::cli::values::{ParsedValue, check_format};
 ///
-/// assert_eq!(check_format("human"), ParsedValue::Ok(OutputFormat::Human));
+/// assert_eq!(
+///     check_format("human"),
+///     ParsedValue::Ok(OutputFormat::Human),
+///     "human is an accepted format",
+/// );
 /// assert_eq!(
 ///     check_format("xml"),
 ///     ParsedValue::Invalid(MessageId::ValueInvalidFormat),
+///     "xml is not an accepted format",
 /// );
 /// ```
 #[must_use]
@@ -149,12 +181,19 @@ pub fn check_format(value: &str) -> ParsedValue<OutputFormat> {
 /// use mdast_check::cli::values::{ParsedValue, check_schema_format};
 ///
 /// assert_eq!(
+///     check_schema_format("json"),
+///     ParsedValue::Ok(SchemaFormat::Json),
+///     "json is an accepted schema format",
+/// );
+/// assert_eq!(
 ///     check_schema_format("markdoc"),
 ///     ParsedValue::Ok(SchemaFormat::Markdoc),
+///     "markdoc is an accepted schema format",
 /// );
 /// assert_eq!(
 ///     check_schema_format("yaml"),
 ///     ParsedValue::Invalid(MessageId::ValueInvalidSchemaFormat),
+///     "yaml is not an accepted schema format",
 /// );
 /// ```
 #[must_use]
@@ -175,10 +214,15 @@ pub fn check_schema_format(value: &str) -> ParsedValue<SchemaFormat> {
 /// use mdast_check::cli::l10n::MessageId;
 /// use mdast_check::cli::values::{ParsedValue, check_boolean};
 ///
-/// assert_eq!(check_boolean("false"), ParsedValue::Ok(false));
+/// assert_eq!(
+///     check_boolean("false"),
+///     ParsedValue::Ok(false),
+///     "false is an accepted boolean",
+/// );
 /// assert_eq!(
 ///     check_boolean("0"),
 ///     ParsedValue::Invalid(MessageId::ValueInvalidBoolean),
+///     "0 is not an accepted boolean",
 /// );
 /// ```
 #[must_use]
@@ -206,14 +250,17 @@ pub fn check_boolean(value: &str) -> ParsedValue<bool> {
 /// assert_eq!(
 ///     check_positive("3"),
 ///     ParsedValue::Ok(NonZeroUsize::new(3).expect("3 is non-zero")),
+///     "3 is a positive count",
 /// );
 /// assert_eq!(
 ///     check_positive("0"),
 ///     ParsedValue::Invalid(MessageId::ValueNotPositive),
+///     "zero is not positive",
 /// );
 /// assert_eq!(
 ///     check_positive("ten"),
 ///     ParsedValue::Invalid(MessageId::ValueNotPositive),
+///     "non-numeric text is not positive",
 /// );
 /// ```
 #[must_use]

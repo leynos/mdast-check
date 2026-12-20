@@ -19,7 +19,7 @@
 //! ```rust
 //! use mdast_check::outcome::RunOutcome;
 //!
-//! assert_eq!(RunOutcome::Success.exit_code(), 0);
+//! assert_eq!(RunOutcome::Success.exit_code(), 0, "success must exit 0");
 //! ```
 
 pub mod app;

@@ -25,7 +25,11 @@
 //!
 //! let env = MapEnv::new().with_var("LANG", "ja_JP.UTF-8");
 //! let locale = resolve_locale(&env, &Catalogues::shipped());
-//! assert_eq!(locale.language.as_str(), "ja");
+//! assert_eq!(
+//!     locale.language.as_str(),
+//!     "ja",
+//!     "a Japanese locale must resolve to Japanese",
+//! );
 //! ```
 
 use ortho_config::{EnvSource, LanguageIdentifier, langid};
@@ -150,7 +154,7 @@ mod tests {
     #[case::empty_values_skipped(&[("LC_ALL", ""), ("LANG", "ja_JP.UTF-8")], "ja")]
     #[case::language_first(&[("LANGUAGE", "ja:en"), ("LANG", "de_DE.UTF-8")], "ja")]
     #[case::language_skipped_for_unknown(&[("LANGUAGE", "de:ja"), ("LANG", "en_GB.UTF-8")], "ja")]
-    #[case::language_ignored_under_c(&[("LANGUAGE", "de"), ("LANG", "C")], "en")]
+    #[case::language_ignored_under_c(&[("LANGUAGE", "ja"), ("LANG", "C")], "en")]
     #[case::unknown_locale_falls_back(&[("LANG", "zz_ZZ.UTF-8")], "en")]
     #[case::modifier_ignored(&[("LANG", "ja_JP.eucJP@euro")], "ja")]
     #[case::nothing_set(&[], "en")]

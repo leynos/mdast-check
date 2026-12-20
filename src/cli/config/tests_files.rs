@@ -6,6 +6,7 @@ use rstest::rstest;
 
 use super::tests_fixtures::{parse_validate_args, temp_dir, write_config};
 use super::{FILE_SYSTEM, Resolved, Sources, resolve};
+use super::{TestError, TestResult};
 use crate::app::settings::OutputFormat;
 use crate::cli::error::InvocationError;
 use crate::cli::l10n::MessageId;
@@ -14,13 +15,13 @@ use crate::cli::l10n::MessageId;
 struct ConfigFile {
     /// The file name, including any extension.
     name: &'static str,
-    /// The TOML contents.
+    /// The file contents.
     contents: &'static str,
 }
 
 impl ConfigFile {
     /// Writes the file into `root` and returns its path.
-    fn write(&self, root: &Utf8Path) -> Utf8PathBuf {
+    fn write(&self, root: &Utf8Path) -> TestResult<Utf8PathBuf> {
         write_config(root, self.name, self.contents)
     }
 }
@@ -53,8 +54,17 @@ struct WrongTypeCase {
     message: MessageId,
 }
 
+/// Extracts an [`InvocationError`] from a test failure.
+fn as_invocation(failure: impl Into<TestError>) -> Result<InvocationError, TestError> {
+    let error: TestError = failure.into();
+    error
+        .downcast::<InvocationError>()
+        .map(|boxed| *boxed)
+        .map_err(|other| format!("expected a configuration error, got {other}").into())
+}
+
 /// Resolves `config` from `root` as the document `a.md`.
-fn resolve_config(root: &Utf8Path, config: &Utf8Path) -> Result<Resolved, InvocationError> {
+fn resolve_config(root: &Utf8Path, config: &Utf8Path) -> TestResult<Resolved> {
     let validate_args = parse_validate_args(vec![
         String::from("mdast-check"),
         String::from("validate"),
@@ -62,26 +72,26 @@ fn resolve_config(root: &Utf8Path, config: &Utf8Path) -> Result<Resolved, Invoca
         String::from("a.md"),
         String::from("--config"),
         config.to_string(),
-    ]);
+    ])?;
     let env = MapEnv::new().with_current_dir(root);
-    resolve(
+    Ok(resolve(
         &validate_args,
         &Sources {
             env: &env,
             scan: &env,
             files: &FILE_SYSTEM,
         },
-    )
+    )?)
 }
 
 /// Writes a parent and child file chain in `root` and resolves the child.
-fn resolve_child_chain(root: &Utf8Path, child: &ConfigFile) -> Result<Resolved, InvocationError> {
+fn resolve_child_chain(root: &Utf8Path, child: &ConfigFile) -> TestResult<Resolved> {
     write_config(
         root,
         "parent.toml",
         "[cmds.validate]\nschema = \"/abs/s.json\"\nformat = \"json\"\n",
-    );
-    let path = child.write(root);
+    )?;
+    let path = child.write(root)?;
     resolve_config(root, &path)
 }
 
@@ -107,58 +117,65 @@ fn child_chain_overrides_or_inherits_parent(
     #[case] child: ConfigFile,
     #[case] expected_format: OutputFormat,
     #[case] expected_quiet: bool,
-) {
-    let (_dir, root) = temp_dir();
+) -> TestResult {
+    let (_dir, root) = temp_dir()?;
     let resolved = resolve_child_chain(&root, &child).expect("the chain resolves");
-    assert_eq!(
-        resolved.report.format, expected_format,
+    ensure_eq!(
+        resolved.report.format,
+        expected_format,
         "child {:?} must resolve format to {expected_format:?}",
         child.contents
     );
-    assert_eq!(
-        resolved.report.quiet, expected_quiet,
+    ensure_eq!(
+        resolved.report.quiet,
+        expected_quiet,
         "child {:?} must resolve quiet to {expected_quiet}",
         child.contents
     );
+    Ok(())
 }
 
 /// An unknown key in a parent file names that parent.
 #[test]
-fn parent_unknown_key_is_rejected_naming_parent() {
-    let (_dir, root) = temp_dir();
-    let _parent = write_config(&root, "parent.toml", "unknown = true\n");
-    let child = write_config(&root, "child.toml", "extends = \"parent.toml\"\n");
-    let error = resolve_config(&root, &child).expect_err("the unknown key is rejected");
+fn parent_unknown_key_is_rejected_naming_parent() -> TestResult {
+    let (_dir, root) = temp_dir()?;
+    let _parent = write_config(&root, "parent.toml", "unknown = true\n")?;
+    let child = write_config(&root, "child.toml", "extends = \"parent.toml\"\n")?;
+    let error =
+        as_invocation(resolve_config(&root, &child).expect_err("the unknown key is rejected"))?;
     let InvocationError::ConfigUnknownKey { path, key } = &error else {
-        panic!("expected an unknown-key error, got {error:?}");
+        return Err(format!("expected an unknown-key error, got {error:?}").into());
     };
-    assert_eq!(key, "unknown", "the parent's key must be named");
-    assert!(
+    ensure_eq!(key, "unknown", "the parent's key must be named");
+    ensure!(
         path.ends_with("parent.toml"),
         "the error must name the parent file, got {path}"
     );
+    Ok(())
 }
 
 /// An `extends` cycle is reported with the chain.
 #[test]
-fn extends_cycle_is_rejected() {
-    let (_dir, root) = temp_dir();
-    write_config(&root, "a.toml", "extends = \"b.toml\"\n");
-    let root_file = write_config(&root, "b.toml", "extends = \"a.toml\"\n");
-    let error = resolve_config(&root, &root_file).expect_err("the cycle is rejected");
+fn extends_cycle_is_rejected() -> TestResult {
+    let (_dir, root) = temp_dir()?;
+    write_config(&root, "a.toml", "extends = \"b.toml\"\n")?;
+    let root_file = write_config(&root, "b.toml", "extends = \"a.toml\"\n")?;
+    let error =
+        as_invocation(resolve_config(&root, &root_file).expect_err("the cycle is rejected"))?;
     let InvocationError::Config { message, chain, .. } = &error else {
-        panic!("expected a configuration error, got {error:?}");
+        return Err(format!("expected a configuration error, got {error:?}").into());
     };
-    assert_eq!(
+    ensure_eq!(
         *message,
         MessageId::ConfigExtendsCycle,
         "an extends cycle must report ConfigExtendsCycle"
     );
     let cycle_chain = chain.as_deref().expect("the cycle must carry its chain");
-    assert!(
+    ensure!(
         cycle_chain.contains("a.toml") && cycle_chain.contains("b.toml"),
         "the chain must name both files, got {cycle_chain}"
     );
+    Ok(())
 }
 
 /// A malformed file or missing extended file reports the file it names.
@@ -181,10 +198,10 @@ fn extends_cycle_is_rejected() {
     message: MessageId::ConfigFileMissing,
     reported_suffix: "missing.toml",
 })]
-fn file_failure_names_the_file(#[case] case: FileFailureCase) {
-    let (_dir, root) = temp_dir();
-    let config = case.file.write(&root);
-    let error = resolve_config(&root, &config).expect_err("the file is rejected");
+fn file_failure_names_the_file(#[case] case: FileFailureCase) -> TestResult {
+    let (_dir, root) = temp_dir()?;
+    let config = case.file.write(&root)?;
+    let error = as_invocation(resolve_config(&root, &config).expect_err("the file is rejected"))?;
     let InvocationError::Config {
         path,
         message,
@@ -192,19 +209,21 @@ fn file_failure_names_the_file(#[case] case: FileFailureCase) {
         ..
     } = &error
     else {
-        panic!("expected a configuration error, got {error:?}");
+        return Err(format!("expected a configuration error, got {error:?}").into());
     };
-    assert_eq!(
-        *message, case.message,
+    ensure_eq!(
+        *message,
+        case.message,
         "case must report {:?}, got {message:?}",
         case.message
     );
-    assert!(
+    ensure!(
         path.ends_with(case.reported_suffix),
         "the error must name {}, got {path}",
         case.reported_suffix
     );
-    assert!(chain.is_none(), "this failure has no extends chain");
+    ensure!(chain.is_none(), "this failure has no extends chain");
+    Ok(())
 }
 
 /// A wrong TOML value type names the file and the offending key.
@@ -254,37 +273,41 @@ fn file_failure_names_the_file(#[case] case: FileFailureCase) {
     key: "cmds",
     message: MessageId::ConfigExpectedTable,
 })]
-fn wrong_type_names_key(#[case] case: WrongTypeCase) {
-    let (_dir, root) = temp_dir();
-    let config = case.file.write(&root);
-    let error = resolve_config(&root, &config).expect_err("the wrong type is rejected");
+fn wrong_type_names_key(#[case] case: WrongTypeCase) -> TestResult {
+    let (_dir, root) = temp_dir()?;
+    let config = case.file.write(&root)?;
+    let error =
+        as_invocation(resolve_config(&root, &config).expect_err("the wrong type is rejected"))?;
     let InvocationError::ConfigValue {
         path, key, message, ..
     } = &error
     else {
-        panic!("expected a wrong-type error, got {error:?}");
+        return Err(format!("expected a wrong-type error, got {error:?}").into());
     };
-    assert_eq!(
-        *message, case.message,
+    ensure_eq!(
+        *message,
+        case.message,
         "wrong type for {} must report {:?}",
-        case.key, case.message
+        case.key,
+        case.message
     );
-    assert_eq!(key, case.key, "the error must name the offending key");
-    assert!(
+    ensure_eq!(key, case.key, "the error must name the offending key");
+    ensure!(
         path.ends_with("c.toml"),
         "the error must name the file, got {path}"
     );
-    assert_eq!(
+    ensure_eq!(
         error.arguments(),
         vec![("path", path.clone()), ("key", case.key.to_owned())],
         "the rendered error must interpolate only the path and key"
     );
+    Ok(())
 }
 
 /// A non-UTF-8 working directory is reported with the requested config path.
 #[cfg(unix)]
 #[test]
-fn non_utf8_working_directory_names_requested_config() {
+fn non_utf8_working_directory_names_requested_config() -> TestResult {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
@@ -297,16 +320,18 @@ fn non_utf8_working_directory_names_requested_config() {
         String::from("a.md"),
         String::from("--config"),
         String::from("conf.toml"),
-    ]);
-    let error = resolve(
-        &validate_args,
-        &Sources {
-            env: &env,
-            scan: &env,
-            files: &FILE_SYSTEM,
-        },
-    )
-    .expect_err("a non-UTF-8 working directory is rejected");
+    ])?;
+    let error = as_invocation(
+        resolve(
+            &validate_args,
+            &Sources {
+                env: &env,
+                scan: &env,
+                files: &FILE_SYSTEM,
+            },
+        )
+        .expect_err("a non-UTF-8 working directory is rejected"),
+    )?;
     let InvocationError::Config {
         path,
         message,
@@ -314,54 +339,59 @@ fn non_utf8_working_directory_names_requested_config() {
         ..
     } = &error
     else {
-        panic!("expected a configuration error, got {error:?}");
+        return Err(format!("expected a configuration error, got {error:?}").into());
     };
-    assert_eq!(
+    ensure_eq!(
         *message,
         MessageId::ConfigWorkingDirectoryNonUtf8,
         "a non-UTF-8 working directory must report its own message"
     );
-    assert_eq!(
-        path, "conf.toml",
+    ensure_eq!(
+        path,
+        "conf.toml",
         "the message must keep the requested configuration path"
     );
-    assert!(chain.is_none(), "this failure has no extends chain");
+    ensure!(chain.is_none(), "this failure has no extends chain");
+    Ok(())
 }
 
 /// An extensionless file is parsed as TOML and accepted.
 #[test]
-fn extensionless_config_file_is_accepted() {
-    let (_dir, root) = temp_dir();
+fn extensionless_config_file_is_accepted() -> TestResult {
+    let (_dir, root) = temp_dir()?;
     let file = ConfigFile {
         name: "mdast-check",
         contents: "[cmds.validate]\nschema = \"/abs/s.json\"\n",
     };
-    let config = file.write(&root);
+    let config = file.write(&root)?;
     let resolved = resolve_config(&root, &config).expect("an extensionless file resolves");
-    assert_eq!(
+    ensure_eq!(
         resolved.input.schema.as_str(),
         "/abs/s.json",
         "the file must supply the schema"
     );
+    Ok(())
 }
 
 /// A `.json` configuration file is rejected as unsupported.
 #[test]
-fn json_extension_is_rejected() {
-    let (_dir, root) = temp_dir();
+fn json_extension_is_rejected() -> TestResult {
+    let (_dir, root) = temp_dir()?;
     let file = ConfigFile {
         name: "mdast-check.json",
-        contents: "[cmds.validate]\nschema = \"/abs/s.json\"\n",
+        contents: r#"{"cmds":{"validate":{"schema":"/abs/s.json"}}}"#,
     };
-    let config = file.write(&root);
-    let error = resolve_config(&root, &config).expect_err("a JSON file is not supported");
+    let config = file.write(&root)?;
+    let error =
+        as_invocation(resolve_config(&root, &config).expect_err("a JSON file is not supported"))?;
     let InvocationError::Config { message, chain, .. } = &error else {
-        panic!("expected a configuration error, got {error:?}");
+        return Err(format!("expected a configuration error, got {error:?}").into());
     };
-    assert_eq!(
+    ensure_eq!(
         *message,
         MessageId::ConfigFileUnsupportedFormat,
         "an unsupported extension must report ConfigFileUnsupportedFormat"
     );
-    assert!(chain.is_none(), "an unsupported file has no extends chain");
+    ensure!(chain.is_none(), "an unsupported file has no extends chain");
+    Ok(())
 }

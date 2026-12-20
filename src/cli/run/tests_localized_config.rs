@@ -9,6 +9,8 @@
 //! after resolution.
 
 use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use camino::Utf8Path;
 use ortho_config::MapEnv;
@@ -17,7 +19,8 @@ use rstest::rstest;
 use super::tests::{DiagnosticOutput, RecordingPipeline, RenderedOutput, run_args};
 use super::tests_localized::pseudo_catalogues;
 use super::{RunContext, Streams, run_with_config_files};
-use crate::app::pipeline::Verdict;
+use crate::app::pipeline::{PipelineFailure, ValidationPipeline, Verdict};
+use crate::app::settings::ValidationInput;
 use crate::cli::config::{ConfigFileSource, ConfigFileSourceError, LoadedChain};
 use crate::cli::l10n::{Catalogues, build_localizer};
 use crate::outcome::RunOutcome;
@@ -277,5 +280,120 @@ fn injected_source_resolves_before_the_pipeline() {
     assert!(
         stdout.is_empty() && stderr.is_empty(),
         "a successful run must write no output, got stdout={stdout:?} stderr={stderr:?}"
+    );
+}
+
+/// Captures span names and declared field counts without recording values.
+#[derive(Default)]
+struct SpanRecorder {
+    /// Each created span's name and declared field count.
+    spans: Mutex<Vec<(&'static str, usize)>>,
+    /// Next span identifier.
+    next_id: AtomicU64,
+    /// Current entered span depth.
+    depth: AtomicUsize,
+}
+
+impl SpanRecorder {
+    /// Returns the span names and field counts recorded so far.
+    fn spans(&self) -> Vec<(&'static str, usize)> {
+        self.spans
+            .lock()
+            .expect("the span recorder mutex is not poisoned")
+            .clone()
+    }
+}
+
+impl tracing::Subscriber for SpanRecorder {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, attributes: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        self.spans
+            .lock()
+            .expect("the span recorder mutex is not poisoned")
+            .push((
+                attributes.metadata().name(),
+                attributes.metadata().fields().len(),
+            ));
+        tracing::span::Id::from_u64(self.next_id.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+    fn event(&self, _event: &tracing::Event<'_>) {}
+
+    fn enter(&self, _span: &tracing::span::Id) {
+        self.depth.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn exit(&self, _span: &tracing::span::Id) {
+        self.depth.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// A pipeline that records the active span depth when it is called.
+struct SpanDepthPipeline {
+    /// Recorder whose depth is observed.
+    recorder: Arc<SpanRecorder>,
+    /// Depth observed during validation.
+    depth_at_validate: Cell<usize>,
+}
+
+impl ValidationPipeline for SpanDepthPipeline {
+    fn validate(&self, _input: &ValidationInput) -> Result<Verdict, PipelineFailure> {
+        self.depth_at_validate
+            .set(self.recorder.depth.load(Ordering::Relaxed));
+        Ok(Verdict::Valid)
+    }
+}
+
+/// The invocation span encloses a run and captures no arguments or values.
+#[test]
+fn invocation_span_captures_no_fields() {
+    let recorder = Arc::new(SpanRecorder::default());
+    let pipeline = SpanDepthPipeline {
+        recorder: Arc::clone(&recorder),
+        depth_at_validate: Cell::new(0),
+    };
+    let outcome = tracing::subscriber::with_default(Arc::clone(&recorder), || {
+        let env = MapEnv::new();
+        let catalogues = Catalogues::shipped();
+        let args = [
+            "mdast-check",
+            "validate",
+            "--document",
+            "a.md",
+            "--schema",
+            "s.json",
+        ];
+        let (outcome, _stdout, _stderr) = run_args(&args, &pipeline, &env, &catalogues);
+        outcome
+    });
+    assert_eq!(
+        outcome,
+        RunOutcome::Success,
+        "the instrumented invocation must still succeed"
+    );
+    assert_eq!(
+        pipeline.depth_at_validate.get(),
+        1,
+        "pipeline validation must run inside the invocation span"
+    );
+    let invocation: Vec<_> = recorder
+        .spans()
+        .into_iter()
+        .filter(|(name, _)| *name == "mdast_check_invocation")
+        .collect();
+    assert_eq!(
+        invocation,
+        vec![("mdast_check_invocation", 0)],
+        "one invocation span must be created with no fields"
+    );
+    assert_eq!(
+        recorder.depth.load(Ordering::Relaxed),
+        0,
+        "the invocation span must be exited before the run returns"
     );
 }

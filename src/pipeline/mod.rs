@@ -16,6 +16,7 @@
 //! assert_eq!(
 //!     failure,
 //!     PipelineFailure::Internal(InternalFailureKind::ValidationUnavailable),
+//!     "the placeholder must report validation as unavailable",
 //! );
 //! ```
 
@@ -42,6 +43,7 @@ impl PendingPipeline {
     /// assert_eq!(
     ///     PendingPipeline.report(),
     ///     PipelineFailure::Internal(InternalFailureKind::ValidationUnavailable),
+    ///     "the placeholder must report validation as unavailable",
     /// );
     /// ```
     #[must_use]

@@ -41,8 +41,9 @@ gettext-style:
 
 Locales are compared by their bare language subtag, so `en-GB` and `en-US` both
 select English, and `ja-JP` and `ja` both select Japanese. There is no separate
-per-message fallback chain: a message missing from a selected catalogue falls
-back to the parser's own English text, which the tests treat as a defect.
+per-message fallback chain. A missing application message renders its
+identifier, while a missing parser-error translation falls back to `clap`'s own
+English text; the tests treat either as a defect.
 
 ## 3. File structure
 
@@ -101,9 +102,9 @@ text if a placeable is missing. The variables in this release are:
 
 _Table 2: Placeable variables._
 
-Preserve every placeable the source message uses, with the same name. You may
-move a placeable within the sentence to suit natural grammar. Do not add a
-placeable the source does not use, and do not remove one.
+Preserve every placeable the source message uses, with the same name. Move a
+placeable within the sentence to suit natural grammar. Do not add a placeable
+the source does not use, and do not remove one.
 
 Values are inserted verbatim: no isolating marks, no number formatting. A path
 or flag name therefore appears exactly as the user wrote it. Parser error text
@@ -164,5 +165,6 @@ the unreviewed note and into the normative terminology.
 - There is no `--locale` flag; the locale comes from the environment only.
 - Windows locale APIs are not consulted; Windows users set `LANG` or `LANGUAGE`
   explicitly.
-- A message missing from a selected catalogue falls back to the parser's English
-  rather than to another language.
+- A missing application message renders its identifier, and a missing
+  parser-error translation falls back to `clap`'s English, rather than to
+  another language.

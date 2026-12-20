@@ -23,9 +23,16 @@
 //! ```rust
 //! use mdast_check::cli::l10n::{Catalogues, MessageId};
 //!
-//! assert_eq!(MessageId::ValidationUnavailable.as_str(), "mdast-check-msg-validation-unavailable");
+//! assert_eq!(
+//!     MessageId::ValidationUnavailable.as_str(),
+//!     "mdast-check-msg-validation-unavailable",
+//!     "the validation-unavailable identifier must match the catalogue",
+//! );
 //! let catalogues = Catalogues::shipped();
-//! assert!(catalogues.languages().any(|language| language == "en"));
+//! assert!(
+//!     catalogues.languages().any(|language| language == "en"),
+//!     "English must be in the shipped catalogue set",
+//! );
 //! ```
 
 pub(crate) mod catalogue;
@@ -167,8 +174,16 @@ impl MessageId {
     /// ```rust
     /// use mdast_check::cli::l10n::MessageId;
     ///
-    /// assert_eq!(MessageId::MissingSchema.as_str(), "mdast-check-msg-missing-schema");
-    /// assert_eq!(MessageId::TryHelp.as_str(), "mdast-check-msg-try-help");
+    /// assert_eq!(
+    ///     MessageId::MissingSchema.as_str(),
+    ///     "mdast-check-msg-missing-schema",
+    ///     "the missing-schema identifier must match the catalogue",
+    /// );
+    /// assert_eq!(
+    ///     MessageId::TryHelp.as_str(),
+    ///     "mdast-check-msg-try-help",
+    ///     "the try-help identifier must match the catalogue",
+    /// );
     /// ```
     #[must_use]
     pub const fn as_str(self) -> &'static str {

@@ -20,7 +20,7 @@
 //!
 //! let env = MapEnv::new().with_var("MDAST_CHECK_CMDS_VALIDATE_QUIET", "true");
 //! let value = layer(&env).expect("the variable is accepted");
-//! assert_eq!(value["quiet"], true);
+//! assert_eq!(value["quiet"], true, "the quiet variable must become a boolean");
 //! ```
 
 use ortho_config::ScanEnvSource;

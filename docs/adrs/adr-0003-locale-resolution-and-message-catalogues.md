@@ -6,6 +6,9 @@ Accepted on 16 December 2026. The application resolves the locale from the
 injected environment against catalogues it owns, disables `ortho-config`'s
 bundled default catalogues, and ships English and Japanese.
 
+Amended on 20 December 2026 (clarification of missing-message fallbacks); see
+[Amendments](#amendments).
+
 ## Date
 
 2026-12-16.
@@ -142,8 +145,10 @@ test-only branch.
 - Adding a language means adding one catalogue file with every identifier,
   updating the localization documentation set, and passing the parity and
   localized-output tests.
-- A missing catalogue entry falls back to `clap`'s English rather than a blank;
-  the required-identifier test and the leaked-English test both catch it.
+- A missing application message renders its message identifier, while a
+  missing parser-error translation falls back to `clap`'s English; neither is
+  blank, and the required-identifier and leaked-English tests catch both. See
+  [Amendments](#amendments).
 - `fluent-bundle` is a direct dependency, because `with_consumer_bundle` takes
   a `fluent_bundle::concurrent::FluentBundle` that `ortho_config` does not
   re-export.
@@ -164,8 +169,26 @@ test-only branch.
 
 ## Architectural rationale
 
-Resolving the locale at the boundary keeps hexadecimal architecture intact: the
+Resolving the locale at the boundary keeps hexagonal architecture intact: the
 core knows nothing of languages, the driving adapter resolves and renders, and
 every message is a catalogue lookup. Disabling defaults gives one source of
 truth per language and makes the pseudo-locale possible, which is what turns
 "every message is localizable" from a claim into a test.
+
+## Amendments
+
+### 20 December 2026: missing-message fallbacks
+
+The original consequence stated that a missing catalogue entry "falls back to
+`clap`'s English rather than a blank". The two paths differ:
+
+- Application messages are rendered by `cli::l10n::localizer::render_with`,
+  which passes the message identifier as the fallback. A missing application
+  message therefore renders its identifier rather than `clap`'s English, so a
+  missing translation is visible in the output and the leaked-English test
+  catches it.
+- Parser errors are rendered through
+  `ortho_config::localize_clap_error_with_command`, which passes `clap`'s
+  English sentence as the fallback for the `clap-error-*` identifier. A missing
+  parser-error translation therefore leaves `clap`'s English in place, which
+  the mapped-error tests catch.
