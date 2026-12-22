@@ -25,7 +25,7 @@ pub(super) fn parse_invocation(identifier: &str, body: &str) -> Result<Invocatio
         shell_syntax_to_words(body).map_err(|reason| format!("example {identifier}: {reason}"))?;
     let mut variables = Vec::new();
     let mut arguments = Vec::new();
-    for token in command_line.split_whitespace() {
+    for token in split_tokens(&command_line) {
         if arguments.is_empty()
             && let Some((name, value)) = assignment(token)
         {
@@ -55,6 +55,17 @@ fn shell_syntax_to_words(body: &str) -> Result<String, String> {
     Ok(normalized)
 }
 
+/// Splits a command line into tokens on ASCII spaces and tabs only.
+///
+/// Other whitespace is rejected before tokenization. Splitting explicitly on
+/// the two separators a shell treats as ordinary blanks prevents
+/// `str::split_whitespace` from turning Unicode whitespace into a boundary.
+fn split_tokens(command_line: &str) -> impl Iterator<Item = &str> {
+    command_line
+        .split([' ', '\t'])
+        .filter(|token| !token.is_empty())
+}
+
 /// Consumes a backslash-newline continuation without adding whitespace.
 fn consume_continuation(
     characters: &mut std::iter::Peekable<std::str::Chars<'_>>,
@@ -67,6 +78,10 @@ fn consume_continuation(
 }
 
 /// Rejects characters a shell would interpret rather than pass verbatim.
+///
+/// Ordinary spaces and tabs are the only whitespace that may separate tokens;
+/// other Unicode whitespace is rejected so it cannot create a boundary a shell
+/// would not.
 fn reject_unsupported_character(character: char) -> Result<(), String> {
     match character {
         '\n' => Err("a newline must be escaped with a backslash".into()),
@@ -74,8 +89,16 @@ fn reject_unsupported_character(character: char) -> Result<(), String> {
         | ']' | '*' | '?' | '!' | '~' | '#' | '\r' => {
             Err(format!("unsupported shell metacharacter {character:?}"))
         }
+        _ if is_other_whitespace(character) => {
+            Err(format!("unsupported whitespace character {character:?}"))
+        }
         _ => Ok(()),
     }
+}
+
+/// Returns whether `character` is whitespace other than a space or tab.
+fn is_other_whitespace(character: char) -> bool {
+    character.is_whitespace() && character != ' ' && character != '\t'
 }
 
 /// Reads a leading `NAME=value` assignment, if `token` is one.
@@ -113,6 +136,8 @@ mod tests {
             "mdast-check --schema s.json | cat",
             "mdast-check --schema a\\b.json",
             "mdast-check --schema s.json\n--quiet",
+            "mdast-check\u{00a0}validate --help",
+            "mdast-check\u{2003}validate --help",
         ] {
             let error = parse_invocation("syntax", body)
                 .expect_err("unsupported shell syntax must be rejected");
@@ -148,6 +173,25 @@ mod tests {
             invocation.arguments,
             expected.map(str::to_owned),
             "the continued command must be split into its arguments"
+        );
+    }
+
+    /// Ordinary spaces and tabs separate tokens; other Unicode whitespace
+    /// cannot create a shell token boundary.
+    #[test]
+    fn only_spaces_and_tabs_separate_tokens() {
+        let invocation = parse_invocation("blanks", "mdast-check\tvalidate  --quiet")
+            .expect("tabs and repeated spaces are ordinary shell separators");
+        assert_eq!(
+            invocation.arguments,
+            ["mdast-check", "validate", "--quiet"].map(str::to_owned),
+            "tabs and repeated spaces must split the command line"
+        );
+        let error = parse_invocation("nbsp", "mdast-check\u{00a0}validate --help")
+            .expect_err("a non-breaking space must not split tokens");
+        assert!(
+            error.contains("unsupported whitespace character"),
+            "unexpected error for a non-breaking space: {error}"
         );
     }
 

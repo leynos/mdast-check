@@ -590,6 +590,9 @@ support predictable debugging:
 - no colour or terminal-width dependency in snapshot tests unless explicitly
   normalized.
 
+The crate depends directly on `tracing = "0.1.45"` (D19) only for the field-free
+`mdast_check_invocation` span, because `ortho_config` does not re-export it.
+
 ## Risks and mitigations
 
 | Risk                                                            | Why it matters                                                     | Mitigation                                                                                         |

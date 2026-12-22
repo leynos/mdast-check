@@ -761,8 +761,8 @@ Retrospective:
   `ReportOptions` as the extension point for later renderers; the private
   reporting function takes it again when roadmap items 2.1.2, 2.2.1, and 2.2.2
   connect it.
-- Tolerance deviation: code changed 11,138 net lines against the 3,300 ceiling,
-  while configuration (43 of 90), documentation (1,393 of 1,400), and the
+- Tolerance deviation: code changed 11,182 net lines against the 3,300 ceiling,
+  while configuration (44 of 90), documentation (1,400 of 1,400), and the
   non-ExecPlan file count (63 of 60, including `Cargo.lock`, three snapshots,
   `tests/support/shell_examples.rs`, `src/cli/run/tests_localized_config.rs`,
   `src/cli/config/tests_source.rs`, and `src/cli/run/diagnostic.rs`) are
@@ -2775,6 +2775,57 @@ formal-review findings on PR #144. The 23 seeded-fault controls were rerun on
 ignored `precedence_exhaustive` test was also rerun and passed (1 passed in
 62.55 s).
 
+### Formal CodeRabbit review of b7c6bb5 (2026-12-20, round 2)
+
+The formal CodeRabbit review `6430501714` of `b7c6bb5` requested changes with
+one inline finding and one pre-merge warning:
+
+1. Inline finding `4993242631` (`tests/support/shell_examples.rs`):
+   `split_whitespace` treated Unicode whitespace such as U+00A0 as a token
+   separator, though a shell does not. `parse_invocation` now splits only on
+   ASCII spaces and tabs through `split_tokens`, and
+   `reject_unsupported_character` rejects every other Unicode whitespace
+   character. Regression cases cover U+00A0 and U+2003 in the syntax-rejection
+   test, and `only_spaces_and_tabs_separate_tokens` proves tabs and repeated
+   spaces remain ordinary separators while U+00A0 is rejected with a
+   whitespace-specific error.
+2. Pre-merge warning (Developer Documentation): record the direct `tracing`
+   dependency. The design document's "Observability and debugging" section and
+   the developers' guide's "Dependencies and the lockfile" section now state
+   that `tracing = "0.1.45"` is a direct runtime dependency (D19) only for the
+   field-free `mdast_check_invocation` span because `ortho_config` does not
+   re-export it, and that spans must not capture arguments, environment values,
+   or configuration contents. The no-full-tracing-infrastructure statement is
+   retained.
+
+The tolerance counts were refreshed to 11,182 code lines, 44 configuration
+lines, 1,400 documentation lines (at the ceiling), and 63 non-ExecPlan files.
+
+Repair-candidate gates ran sequentially with output under
+`/tmp/gate-mdast-check-<gate>-r{2,3,4}.out`:
+
+```plaintext
+make check-fmt -> exit 0 (r2; cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (r2; typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (r2; all diagrams validated)
+make workflow-contracts -> exit 0 (r2)
+make lint -> exit 0 (r3 after extracting the is_other_whitespace predicate;
+  yamllint; actionlint; cargo doc --no-deps; cargo clippy -D warnings;
+  Whitaker: 0 findings)
+make test -> exit 0 (r3; 337 passed, 0 failed, 1 ignored)
+cargo test --doc -> exit 0 (r2; 42 passed, 0 failed, 10 ignored)
+```
+
+After the final documentation edits and the ExecPlan update, the Markdown gates
+reran with output under `/tmp/gate-mdast-check-<gate>-r4.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+```
+
 ### EP-M0 feasibility probe (2026-12-16)
 
 The dependency graph resolves against crates.io and locks to the planned
@@ -3141,3 +3192,10 @@ Reuse policy:
   standing directive to resolve formal-review findings; the ExecPlan assessment
   note records the 23 seeded-fault controls rerun on `c5431dd` and the passing
   ignored `precedence_exhaustive` test.
+- 2026-12-20: Formal review round 2 on `b7c6bb5` recorded: finding
+  `4993242631` rejected non-ASCII whitespace token boundaries in
+  `tests/support/shell_examples.rs`, and the Developer Documentation warning
+  required recording the direct `tracing` dependency in the design and
+  developers' guides. Both were repaired, with tolerance counts refreshed to
+  11,182 code lines, 44 configuration lines, 1,400 documentation lines, and 63
+  non-ExecPlan files.

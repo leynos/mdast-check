@@ -175,6 +175,10 @@ between contributors and CI and records the reviewed transitive set next to
 one dependency, or let a normal build or test update it after a manifest
 change, and review the lockfile diff alongside the manifest change.
 
+`tracing = "0.1.45"` is a direct runtime dependency (D19) for the field-free
+`mdast_check_invocation` span, because `ortho_config` does not re-export it;
+spans must not capture arguments, environment values, or configuration contents.
+
 The binary target is named `mdast-check`: `Cargo.toml` declares `[[bin]]` with
 `name = "mdast-check"`, `path = "src/main.rs"`, and `doc = false`, and the
 Makefile's `TARGET` defaults to `mdast-check`. Builds produce
