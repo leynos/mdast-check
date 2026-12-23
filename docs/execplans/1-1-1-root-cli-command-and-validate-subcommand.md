@@ -721,6 +721,16 @@ completed ExecPlan exists on `main` to compare with.
   leaving all vendored prose unchanged. Date/Author: 2026-12-20, formal-review
   repair under the user's standing directive to resolve review findings on PR
   #144; recorded as an explicit plan exception.
+- D21. Decision: treat 0.1.0 as the first unreleased functional release, so no
+  n+1 migration document applies to PR #144. The base tree (`2cd66d6`) held
+  only a placeholder binary printing "Hello from MDAST Check!", a Copier README
+  stub, and no user-facing command, configuration surface, release, or version
+  tag; `docs/users-guide.md` records this decision at its start so users see
+  why no migration guide accompanies the release. Rationale: CodeRabbit
+  pre-merge check `User-Facing Documentation` (review `6480156608`) offers this
+  recorded decision as the alternative to a migration document for a first
+  release. Date/Author: 2026-12-23, pre-merge reconciliation under the user's
+  standing directive to complete the task and merge PR #144.
 
 ## Outcomes & retrospective
 
@@ -2825,6 +2835,39 @@ make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 iss
 make nixie -> exit 0 (all diagrams validated)
 make workflow-contracts -> exit 0
 ```
+
+### Formal CodeRabbit review of 9c33a78 (2026-12-23, round 3)
+
+The formal CodeRabbit review `6480156608` of `9c33a78` returned `COMMENTED`
+with no inline findings. Its summary reported 13 pre-merge checks passed and
+one warning:
+
+1. Pre-merge warning (`User-Facing Documentation`): the users' guide criterion
+   was met, but no n+1 migration document accompanied the new functionality.
+   The warning's resolution accepts either a migration document or, when the
+   maintainers decide 0.1.0 is the first unreleased functional release and no
+   n+1 document applies, a recorded decision in the users' guide and this
+   ExecPlan cited in the review. D21 records that decision: the base tree held
+   only a placeholder binary, a Copier README stub, and no user-facing surface,
+   release, or version tag. The opening of `docs/users-guide.md` now states
+   that release 0.1.0 is the first functional release, that earlier 0.1.0 trees
+   held only a placeholder binary, and that no migration document applies. No
+   documentation net lines were added: the opening paragraphs were tightened so
+   the documentation count remains 1,400 at the ceiling.
+
+Repair-candidate gates ran sequentially with output under
+`/tmp/gate-mdast-check-<gate>-r5.out`:
+
+```plaintext
+make check-fmt -> exit 0 (cargo fmt --all -- --check; mdtablefix --check: 21 files left unchanged)
+make markdownlint -> exit 0 (typos-config-builder gate; markdownlint-cli2: 0 issues in 21 files)
+make nixie -> exit 0 (all diagrams validated)
+make workflow-contracts -> exit 0
+cargo test --test users_guide_examples -> exit 0 (16 passed, 0 failed)
+```
+
+Tolerance counts remain 11,182 code lines, 44 configuration lines, 1,400
+documentation lines (at the ceiling), and 63 non-ExecPlan files.
 
 ### EP-M0 feasibility probe (2026-12-16)
 

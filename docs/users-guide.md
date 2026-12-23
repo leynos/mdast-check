@@ -1,15 +1,15 @@
 # mdast-check user's guide
 
 This guide is for people who run `mdast-check` to check a Markdown document
-against a JSON Schema. It covers release 0.1.0, an early-adopter release whose
-command-line interface, configuration keys, and message wording may change
-before 1.0. Dependants should pin the version.
+against a JSON Schema. It covers release 0.1.0, the first functional and
+early-adopter release, whose interface, configuration keys, and message wording
+may change before 1.0. Earlier 0.1.0 trees held only a placeholder binary, so
+no migration document applies; dependants should pin the version.
 
-Two things are deliberately unfinished in this release, and this guide states
-them plainly rather than burying them: the validation pipeline is not
+Two things are deliberately unfinished: the validation pipeline is not
 implemented, so a correct invocation exits `5`, and several flags are parsed
-and carried but have no effect until later roadmap items. Both are described
-under [Interpret exit codes](#interpret-exit-codes) and
+but unused until later roadmap items. Both are described under
+[Interpret exit codes](#interpret-exit-codes) and
 [Know what this release does not do](#know-what-this-release-does-not-do).
 
 ## Install and build
