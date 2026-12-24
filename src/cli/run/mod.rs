@@ -1,0 +1,276 @@
+//! The in-process run boundary: parse, resolve, validate, and report.
+//!
+//! [`run`] takes the argument vector, an injected environment, injected
+//! streams, an injected pipeline, and injected catalogues, and returns exactly
+//! one [`RunOutcome`]. Nothing here reads the process or the terminal, so a
+//! test can drive every outcome and every language in-process.
+//!
+//! Stages, stopping early on any failure before the pipeline:
+//!
+//! 1. resolve the locale and build the localizer;
+//! 2. parse the arguments, handling help and version;
+//! 3. resolve and check the configuration layers;
+//! 4. call the pipeline once;
+//! 5. report the outcome through the single reporting function.
+//!
+//! Help and version go to standard output and exit `0`; every diagnostic goes
+//! to standard error. A failed write to standard output while printing help or
+//! version yields `5`; a failed write to standard error leaves the decided
+//! status unchanged, because there is nowhere left to report the failure.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use std::io;
+//!
+//! use mdast_check::cli::l10n::Catalogues;
+//! use mdast_check::cli::run::{RunContext, Streams, run};
+//! use mdast_check::outcome::RunOutcome;
+//! use mdast_check::pipeline::PendingPipeline;
+//! use ortho_config::MapEnv;
+//!
+//! let env = MapEnv::new();
+//! let mut stdout = Vec::new();
+//! let mut stderr = Vec::new();
+//! let mut context = RunContext {
+//!     env: &env,
+//!     streams: Streams { stdout: &mut stdout, stderr: &mut stderr },
+//!     pipeline: &PendingPipeline,
+//!     catalogues: &Catalogues::shipped(),
+//! };
+//! let outcome = run(["mdast-check", "validate", "--document", "a.md", "--schema", "s.json"], &mut context);
+//! assert_eq!(
+//!     outcome,
+//!     RunOutcome::InternalFailure,
+//!     "the placeholder pipeline must report an internal failure",
+//! );
+//! ```
+
+use std::io::Write;
+
+use ortho_config::{EnvSource, ScanEnvSource};
+
+use crate::app::pipeline::ValidationPipeline;
+use crate::cli::args::{Cli, Command};
+use crate::cli::config::{self, ConfigFileSource, FILE_SYSTEM, Sources};
+use crate::cli::error::InvocationError;
+use crate::cli::l10n::{Catalogues, MessageId, build_localizer, render, resolve_locale};
+use crate::outcome::RunOutcome;
+
+pub(crate) mod diagnostic;
+
+pub(crate) use crate::cli::args::localized_command;
+
+use self::diagnostic::{diagnostic_line, write_diagnostic};
+
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod tests_env;
+#[cfg(test)]
+mod tests_io;
+#[cfg(test)]
+mod tests_localized;
+#[cfg(test)]
+mod tests_localized_config;
+#[cfg(test)]
+mod tests_property;
+
+/// Where a run writes its two streams.
+///
+/// The CLI never touches the terminal directly; `main` supplies the locked
+/// standard streams and tests supply buffers.
+pub struct Streams<'a> {
+    /// Standard output, for help and version.
+    pub stdout: &'a mut dyn Write,
+    /// Standard error, for every diagnostic.
+    pub stderr: &'a mut dyn Write,
+}
+
+/// The injected environment: named lookups and prefix scans.
+///
+/// `ortho_config`'s two traits are combined here so a run takes one object.
+/// `ProcessEnv` is supplied by `main`; tests supply `MapEnv` or a recording
+/// wrapper.
+pub trait RunEnvironment: EnvSource + ScanEnvSource {}
+
+impl<T: EnvSource + ScanEnvSource> RunEnvironment for T {}
+
+/// Everything a run needs besides its arguments.
+pub struct RunContext<'a> {
+    /// The injected environment.
+    pub env: &'a dyn RunEnvironment,
+    /// The output streams.
+    pub streams: Streams<'a>,
+    /// The validation pipeline.
+    pub pipeline: &'a dyn ValidationPipeline,
+    /// The message catalogues.
+    pub catalogues: &'a Catalogues,
+}
+
+/// Runs one invocation and returns its outcome.
+///
+/// # Examples
+///
+/// ```rust
+/// use mdast_check::cli::l10n::Catalogues;
+/// use mdast_check::cli::run::{RunContext, Streams, run};
+/// use mdast_check::outcome::RunOutcome;
+/// use mdast_check::pipeline::PendingPipeline;
+/// use ortho_config::MapEnv;
+///
+/// let env = MapEnv::new();
+/// let mut stdout = Vec::new();
+/// let mut stderr = Vec::new();
+/// let mut context = RunContext {
+///     env: &env,
+///     streams: Streams { stdout: &mut stdout, stderr: &mut stderr },
+///     pipeline: &PendingPipeline,
+///     catalogues: &Catalogues::shipped(),
+/// };
+/// assert_eq!(
+///     run(["mdast-check", "--help"], &mut context),
+///     RunOutcome::Success,
+///     "a help request must succeed",
+/// );
+/// ```
+#[must_use]
+pub fn run<I, T>(args: I, context: &mut RunContext<'_>) -> RunOutcome
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    run_with_config_files(args, context, &FILE_SYSTEM)
+}
+
+/// Runs one invocation through the supplied configuration-file source.
+fn run_with_config_files<I, T>(
+    args: I,
+    context: &mut RunContext<'_>,
+    files: &dyn ConfigFileSource,
+) -> RunOutcome
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    // The span deliberately captures no fields: arguments, environment values,
+    // and configuration contents must not enter tracing output by default.
+    let span = tracing::info_span!("mdast_check_invocation");
+    let _entered = span.enter();
+    let language = resolve_locale(context.env, context.catalogues);
+    let localizer = build_localizer(&language, context.catalogues);
+
+    match parse(args, localizer.as_ref()) {
+        Ok(Parsed::Display { text }) => display(&text, &mut *context.streams.stdout),
+        Ok(Parsed::Validate {
+            args: validate_args,
+        }) => validate_and_report(&validate_args, context, localizer.as_ref(), files),
+        Err(error) => {
+            write_diagnostic(&mut *context.streams.stderr, &error, localizer.as_ref()).ok();
+            RunOutcome::InvalidInvocation
+        }
+    }
+}
+
+/// The result of a successful parse.
+enum Parsed {
+    /// A help or version request, whose localized text is ready to print.
+    Display { text: String },
+    /// A `validate` invocation.
+    Validate {
+        args: Box<crate::cli::args::ValidateArgs>,
+    },
+}
+
+/// Parses the arguments, localizing help, version, and errors.
+///
+/// The command tree is built from [`Cli::command`] and given a help template
+/// whose headings come from the catalogue, because `clap` hard-codes "Usage:"
+/// and the section headings. `parse_localized_command` then localizes the
+/// command metadata and the errors in one pass.
+fn parse<I, T>(args: I, localizer: &dyn ortho_config::Localizer) -> Result<Parsed, InvocationError>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let command = localized_command(localizer);
+    match ortho_config::parse_localized_command::<Cli, _, _>(command, args, localizer) {
+        Ok((cli, _matches)) => {
+            let Command::Validate(validate_args) = cli.command;
+            Ok(Parsed::Validate {
+                args: Box::new(validate_args),
+            })
+        }
+        Err(error) => display_request(error),
+    }
+}
+
+/// Turns a `clap` error into a display request when it asks for help or
+/// version, and an invocation error otherwise.
+fn display_request(error: clap::Error) -> Result<Parsed, InvocationError> {
+    if ortho_config::is_display_request(&error) {
+        return Ok(Parsed::Display {
+            text: error.to_string(),
+        });
+    }
+    Err(InvocationError::usage(error))
+}
+
+/// Writes help or version, treating a failed write as an internal failure.
+fn display(text: &str, stdout: &mut dyn Write) -> RunOutcome {
+    if stdout.write_all(text.as_bytes()).is_err() || stdout.flush().is_err() {
+        return RunOutcome::InternalFailure;
+    }
+    RunOutcome::Success
+}
+
+/// Resolves configuration, calls the pipeline once, and reports the outcome.
+fn validate_and_report(
+    args: &crate::cli::args::ValidateArgs,
+    context: &mut RunContext<'_>,
+    localizer: &dyn ortho_config::Localizer,
+    files: &dyn ConfigFileSource,
+) -> RunOutcome {
+    let sources = Sources {
+        env: context.env,
+        scan: context.env,
+        files,
+    };
+    let resolved = match config::resolve(args, &sources) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            write_diagnostic(&mut *context.streams.stderr, &error, localizer).ok();
+            return RunOutcome::InvalidInvocation;
+        }
+    };
+    let outcome = pipeline_outcome(context.pipeline, &resolved);
+    report(outcome, context, localizer)
+}
+
+/// Calls the pipeline and maps its result to an outcome.
+fn pipeline_outcome(pipeline: &dyn ValidationPipeline, resolved: &config::Resolved) -> RunOutcome {
+    match pipeline.validate(&resolved.input) {
+        Ok(crate::app::pipeline::Verdict::Valid) => RunOutcome::Success,
+        Ok(crate::app::pipeline::Verdict::Invalid) => RunOutcome::ValidationFailed,
+        Err(failure) => failure.outcome(),
+    }
+}
+
+/// The single reporting point for a pipeline outcome.
+///
+/// Later roadmap items (2.1.2, 2.2.1, 2.2.2) connect diagnostic rendering,
+/// `--quiet`, `--fail-fast`, and `--max-errors`, and the JSON envelope here.
+/// Today the placeholder failure is reported regardless of those options.
+fn report(
+    outcome: RunOutcome,
+    context: &mut RunContext<'_>,
+    localizer: &dyn ortho_config::Localizer,
+) -> RunOutcome {
+    if outcome == RunOutcome::InternalFailure {
+        let message = render(localizer, MessageId::ValidationUnavailable);
+        let text = format!("{}\n", diagnostic_line(localizer, &message));
+        context.streams.stderr.write_all(text.as_bytes()).ok();
+        context.streams.stderr.flush().ok();
+    }
+    outcome
+}

@@ -110,8 +110,11 @@ about miscompilation or unwinding (recorded 2026-09-29, on the pinned
 The only tests are the build-standard contract, which reads the Makefile, the
 configuration and the workflows and runs none of the tool's own code, so the
 pass says nothing about miscompilation or unwinding and the exception stands.
-Revisit when the repository has tests of its own behaviour: measure the whole
-suite under the backend and adopt it if every test passes.
+The repository now has tests of its own behaviour (the run boundary, the
+configuration layers, the localization, and the end-to-end CLI). Re-measure the
+whole suite under the backend before adopting Cranelift; the earlier exception
+was that the only tests were the build-standard contract, and that is no longer
+true.
 
 ## Cognitive complexity
 
@@ -162,3 +165,186 @@ change what the lint reports). CI installs the same pinned versions with the
 `install-yaml-lint` action of `leynos/shared-actions` before it runs
 `make lint`. The `YAMLLINT` and `ACTIONLINT` variables name the commands when
 they are not on `PATH`.
+
+## Dependencies and the lockfile
+
+The crate commits `Cargo.lock` (decision D11), and `.gitignore` no longer
+ignores it. Tracking the lockfile keeps dependency resolution reproducible
+between contributors and CI and records the reviewed transitive set next to
+`Cargo.toml`. Update it only through Cargo: use `cargo update -p <crate>` for
+one dependency, or let a normal build or test update it after a manifest
+change, and review the lockfile diff alongside the manifest change.
+
+`tracing = "0.1.45"` is a direct runtime dependency (D19) for the field-free
+`mdast_check_invocation` span, because `ortho_config` does not re-export it;
+spans must not capture arguments, environment values, or configuration contents.
+
+The binary target is named `mdast-check`: `Cargo.toml` declares `[[bin]]` with
+`name = "mdast-check"`, `path = "src/main.rs"`, and `doc = false`, and the
+Makefile's `TARGET` defaults to `mdast-check`. Builds produce
+`target/debug/mdast-check` or `target/release/mdast-check`; `make build` and
+`make release` use that name.
+
+## Test layers
+
+The suite mixes layers. `make test` runs all of them through
+`cargo test --all-targets --all-features`; select a focused test with
+`cargo test --test <name>` or `cargo test <module path>`.
+
+- Unit tests use `rstest` fixtures and parameterized cases, with
+  `googletest` matchers and `pretty_assertions` diffs in selected tests. They
+  live beside the modules they cover, including `src/outcome.rs`, `src/app/`,
+  and `src/cli/`.
+- Behaviour scenarios live in `tests/features/validate_command.feature` and
+  are wired through `rstest-bdd` and `rstest-bdd-macros` in
+  `tests/validate_command_bdd.rs`; `tests/support/pseudo_locale.rs` supplies
+  the test-only `qaa` pseudo-locale.
+- `insta` snapshots cover stable localized output in
+  `src/cli/l10n/snapshots/` from `snapshots_tests.rs`. Run `cargo insta review`
+  after a snapshot failure to inspect `.snap.new` files, and accept only
+  intended wording changes.
+- Property tests use `proptest` in
+  `src/cli/config/tests_precedence_array.rs` and
+  `src/cli/run/tests_property.rs`. A failing case saves a regression file under
+  `proptest-regressions/`; commit that file with the fix. Run the ignored
+  exhaustive precedence check explicitly:
+
+  ```sh
+  cargo test --lib cli::config::tests_precedence_array::precedence_exhaustive \
+    -- --ignored
+  ```
+
+- End-to-end tests drive the built binary with `assert_cmd` in
+  `tests/validate_cli.rs` and `tests/users_guide_examples.rs`; they clear
+  inherited environment variables and use `tempfile` and `cap_std` temporary
+  directories. The build-standard contract lives in
+  `tests/build_standard_contract.rs`.
+
+## Module layout and the hexagonal boundary
+
+The crate separates domain policy from I/O adapters:
+
+- `outcome` owns the exit-code table. It is the only place a process exit code
+  is defined; roadmap item 1.1.2 maps its taxonomy onto it.
+- `app` is the application core: `settings` holds `ValidationInput` and
+  `ReportOptions`, and `pipeline` holds the `ValidationPipeline` port,
+  `Verdict`, and the provisional `PipelineFailure`. The core has no dependency
+  on `clap`, `ortho_config`, Fluent, the terminal, or filesystem I/O. It uses
+  the approved `camino::Utf8PathBuf` path value type for input paths, and core
+  value types may derive `serde` for their data shape.
+  `PipelineFailure::outcome` maps failures to `RunOutcome`; process exit
+  conversion stays at the binary boundary. The name `validate` is reserved for
+  the validator wrapper, so the core is `app`.
+- `cli` is the driving adapter. `args` builds the `clap` surface and its
+  localized help template, `values` holds the shared value checks, `config`
+  composes the layers, `l10n` owns the catalogues and locale resolution,
+  `error` carries invocation errors and retains underlying configuration causes
+  through `ErrorSource`/`with_source`, and `run` is the in-process boundary.
+  `run::diagnostic` owns localized diagnostic composition and `clap` error
+  rewriting, leaving `run::run` to orchestrate parsing, resolution, the
+  pipeline, and reporting. `run_with_config_files` enters an
+  `mdast_check_invocation` tracing span with no captured fields, so an
+  invocation's steps share one scope without logging arguments or configuration
+  contents. `clap`, `ortho_config`, Fluent, and the catalogues appear only
+  here. The configuration-file edge is injected too: `config::ConfigFileSource`
+  owns path canonicalization and `extends` chain loading, with
+  `config::file::FileSystemSource` as the production implementation and
+  in-memory test doubles supplied through `Sources::files`.
+- `pipeline` is the driven adapter. Today it holds `PendingPipeline`, which
+  reports that validation is unimplemented; roadmap item 1.3.2 replaces it.
+
+`ValidationPipeline` is the only boundary to the validation stages, and
+`Streams` is the only route to standard output and error. Roadmap item 1.2.1
+adds standard input to `Streams`; do not read the terminal elsewhere.
+
+## Inject the environment
+
+Every environment read goes through an injected object implementing
+`ortho_config::EnvSource` and `ortho_config::ScanEnvSource`, combined as
+`cli::run::RunEnvironment`. `src/main.rs` constructs `ortho_config::ProcessEnv`
+and reads the process argument vector. `std::env::args_os` is deliberately
+omitted from `clippy.toml` (D18) because the `OrthoConfig` derive also emits
+it, so this single read site carries no lint expectation. Everything else takes
+the environment and arguments as parameters, so tests pass
+`ortho_config::MapEnv` and never mutate the process.
+
+`clippy.toml` forbids `std::env::var`, `var_os`, `vars`, `vars_os`, and
+`current_dir`, along with the earlier mutation entries, and
+`ortho_config::LocalizedParse::try_parse_localized`, which reads the process
+arguments. Use `try_parse_localized_with_matches` with an explicit iterator
+instead. `std::env::args` and `args_os` are deliberately absent from the list:
+the `#[derive(OrthoConfig)]` expansion calls `args_os` in the loaders it
+generates, so listing it reports the macro rather than this crate. Argument
+discipline is instead held by the composition root reading `argv` once in
+`src/main.rs` and by `cli::run` taking the vector as a parameter. If a
+genuinely new site needs an ambient read, it belongs at the composition root
+with an expectation, not behind a process-wide lock.
+
+## Add or change a configuration key
+
+A key spans several places, and adding it to one without the others leaves a
+silent gap. Change all of:
+
+1. `cli::config::ValidateConfig` (the merged struct) and
+   `cli::args::ValidateArgs` (the flag);
+2. the strict file struct `cli::config::file::StrictValidate` and the
+   expected-type table in `cli::config::file_error`, which names a wrongly
+   typed key in localized diagnostics;
+3. the environment suffix in `cli::config::env::SUFFIXES`;
+4. the shared check in `cli::values`, if the key needs one;
+5. the required-identifier and presence tests in `cli::config::tests_*`;
+6. the catalogue entries in `locales/en/messages.ftl` and
+   `locales/ja/messages.ftl`;
+7. the users' guide's key table and accepted-value table.
+
+### Configuration merge path
+
+`cli::config::resolve_layers` is the single production merge path. It builds an
+`ortho_config::declarative::MergeComposer` in order: the defaults layer, one
+layer per `--config` file chain entry (root ancestor first), the exact-prefix
+`MDAST_CHECK_CMDS_VALIDATE_` environment scan, and the sanitized command-line
+layer. `resolve` loads the file chain through the injected `ConfigFileSource`
+and delegates the merge to `resolve_layers`. The precedence tests in
+`cli::config::tests_precedence_array` call `resolve_layers` with in-memory file
+layers, so a precedence or layer-order change must go through that function.
+`ValidateConfig` holds the checked typed values (`SchemaFormat`, `OutputFormat`,
+`NonZeroUsize`) and deserializes them during the merge, so `Resolved` never
+parses or silently defaults a merged value.
+
+## Add or change a message
+
+Add the catalogue entry first, in both languages, then the `MessageId` variant
+and its `as_str`, then the call site. Identifiers follow `ortho-config`'s
+scheme and the reserved subcommand names `msg` and `error`; see
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md). The
+completeness test fails if either catalogue omits a `MessageId`, and the
+pseudo-locale test fails on English left in the output. Review any snapshot
+change against the intended wording before accepting it.
+
+`ortho_config` drops empty context values before formatting a `clap` error, so
+a valued option given without a value (`InvalidValue` with an empty value) or a
+numeric value parser given an empty attached value (`ValueValidation`) cannot
+interpolate `{ $value }` and would leave `clap`'s English sentence in place.
+`cli::run::diagnostic::usage_error_message` recognizes both shapes and renders
+`MessageId::MissingValue` (`mdast-check-msg-missing-value`) with the argument
+name. A new `clap` error path with an empty value needs the same mapping; see
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md) for the
+rationale.
+
+## Before shipping a language
+
+A new language needs a `locales/<language>/messages.ftl` with every identifier,
+including every `clap-error-*` text (defaults are disabled), a fluent reviewer,
+and an update to the localization documentation set
+(`docs/localization-styleguide.md`, `docs/localization-glossary.md`, and
+`docs/translators-guide.md`). The catalogue-parity and localized-output tests
+enforce the identifier set; the reviewer enforces quality.
+
+## Tested examples
+
+Every fenced example in `docs/users-guide.md` and `README.md` is preceded by
+`<!-- tested-example: <identifier> -->`. `tests/support/markdown_examples.rs`
+loads them, and `tests/users_guide_examples.rs` runs each `sh` example against
+the binary in a clean environment. A fence without a marker, an unknown
+language, a duplicate identifier, or an unterminated fence fails the build, so
+a documented example is a contract the implementation must satisfy.

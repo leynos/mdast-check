@@ -2,8 +2,8 @@
 
 ## Document status
 
-- Status: Proposed
-- Date: 2026-03-07
+- Status: Accepted on 20 December 2026
+- Date: 2026-12-20
 - Target audience: Implementing engineers
 
 ## Overview
@@ -71,10 +71,14 @@ references alongside this design:
   `json-schema-validator-core` for schema validation.
 - Testing must combine unit tests, snapshot tests, and Behaviour-Driven
   Development (BDD) scenarios using `rstest` and `rstest-bdd`.
-- Configuration and CLI parsing must use `ortho-config` v0.8.0 so the tool can
-  evolve without inventing a parallel configuration model. Follow the layering
-  and composition guidance in
+- Configuration and CLI parsing must use `ortho-config` v0.11.0 so the tool can
+  evolve without inventing a parallel configuration model, and so command help
+  and argument-parsing errors can be localized through the same library. Follow
+  the layering, composition, and localization guidance in
   [OrthoConfig user's guide](./ortho-config-users-guide.md).
+- The repository commits `Cargo.lock` (decision D11) and removes it from
+  `.gitignore`, so contributors and CI resolve the same dependency versions and
+  the lockfile is reviewed with each manifest change.
 - Large fixture documents should live in `.fixture` files and be loaded with
   `include_str!` to keep tests legible and diffable.
 - Friendly errors are a product requirement, not cosmetic polish.
@@ -108,6 +112,13 @@ the first release should keep the explicit verb for clarity.
 
 _Table 1: Proposed initial `mdast-check` CLI flags._
 
+The two booleans take an optional value after `=`, following `ortho-config`'s
+convention: a bare `--fail-fast` or `--quiet` sets `true`, and `--quiet=false`
+turns it off even when a file or the environment set it. The value must be
+attached with `=`, so `--quiet false` is rejected. `--schema -` is rejected so
+that `-` only ever means the document comes from standard input; a file
+literally named `-` remains reachable as `./-`.
+
 ### Exit codes
 
 Use stable process exit codes so CI can distinguish failures:
@@ -119,6 +130,13 @@ Use stable process exit codes so CI can distinguish failures:
 - `3`: schema document is invalid or unsupported
 - `4`: Markdown parsing failed
 - `5`: unexpected internal failure
+
+Until the validation pipeline exists (roadmap items 1.2.1 to 1.3.2), a
+well-formed `validate` invocation reaches a placeholder pipeline and exits `5`
+with "Document validation is not implemented yet." This is deliberate: exit `0`
+would report an unchecked document as valid, and exit `2` would blame a correct
+invocation. The placeholder is removed by roadmap item 1.3.2, and codes `1`,
+`3`, and `4` become reachable as those items land.
 
 ## Architecture overview
 
@@ -146,16 +164,57 @@ _Figure 1: Proposed validation pipeline for `mdast-check`._
 
 ### Module boundaries
 
-| Module        | Responsibility                                                                                     |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `cli`         | Parse arguments, load `ortho-config`, choose output format, map errors to exit codes.              |
-| `document`    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.               |
-| `schema`      | Load JSON Schema or Markdoc-native schema documents and produce an internal compiled schema input. |
-| `mdast_model` | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.             |
-| `validate`    | Call `json-schema-validator-core`, collect failures, normalize error paths.                        |
-| `diagnostics` | Map validation failures onto Markdown spans and render `miette` reports or JSON output.            |
+The code follows a hexagonal boundary: an application core free of `clap`,
+`ortho_config`, Fluent, terminal types, and filesystem I/O, a driving adapter
+that is the command line, and a driven adapter that is the validation pipeline.
+The core uses the approved `camino::Utf8PathBuf` path value type for input
+paths, and core value types may derive `serde` for their data shape.
+`ReportOptions` carries the approved reporting inputs that later presentation
+stages consume, and `PipelineFailure::outcome` maps failures to `RunOutcome`
+while process exit conversion stays at the binary boundary. Roadmap item 1.1.1
+establishes this layout with the modules below; the pipeline stages are
+placeholders until later items fill them. `cli::config` reads configuration
+files through the injected `ConfigFileSource` port, with `FileSystemSource` as
+the production adapter and in-memory doubles in tests. `Streams` is the only
+route to standard output and error, and `RunEnvironment` is the only route to
+the environment; `src/main.rs` supplies their process-backed implementations.
 
-_Table 2: Proposed module responsibilities._
+| Module                  | Responsibility                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outcome`               | The stable exit-code table (`RunOutcome`), the single owner of process exit codes.                                                                    |
+| `app`                   | Domain value types (`ValidationInput`, `ReportOptions`) and the `ValidationPipeline` port.                                                            |
+| `cli`                   | Parse arguments, compose configuration layers, resolve the locale, render messages, map outcomes.                                                     |
+| `cli::args`             | The `clap` command surface and its localized help template.                                                                                           |
+| `cli::run`              | The in-process boundary: `RunContext`, `Streams`, `RunEnvironment`, orchestration, and reporting.                                                     |
+| `cli::run::diagnostic`  | Localized diagnostic rendering and `clap` error rewriting.                                                                                            |
+| `cli::error`            | Invocation errors, including retained error sources through `ErrorSource`.                                                                            |
+| `cli::config`           | Declarative layer composition (`ortho_config`), strict per-source checks, path rebasing, and the injected `ConfigFileSource`/`FileSystemSource` edge. |
+| `cli::values`           | Shared value checks, so every source accepts the same spellings.                                                                                      |
+| `cli::l10n`             | Message identifiers, catalogues, locale resolution, and localizer construction.                                                                       |
+| `pipeline`              | The driven adapter. Today a `PendingPipeline`; later the document, schema, and validation stages.                                                     |
+| `document` (planned)    | Read Markdown input, preserve path identity, normalize line endings for diagnostics.                                                                  |
+| `schema` (planned)      | Load JSON Schema or Markdoc-native schema documents and produce a compiled schema input.                                                              |
+| `mdast_model` (planned) | Parse Markdown, serialize MDAST into `serde_json::Value`, and record source positions.                                                                |
+| `validate` (planned)    | Call `json-schema-validator-core`, collect failures, normalize error paths.                                                                           |
+| `diagnostics` (planned) | Map validation failures onto Markdown spans and render `miette` reports or JSON output.                                                               |
+
+_Table 2: Module responsibilities, implemented and planned._
+
+The name `validate` is reserved for the validator wrapper, so the application
+core is `app` rather than `validate`, and a subcommand or adapter never takes
+that name. `cli` is the driving adapter and depends on `app`'s contracts, but
+`app` has no dependency on `cli` or on any other adapter.
+
+### Composition root and argument reading (D18)
+
+The composition root (`src/main.rs`) reads the process argument vector once and
+passes it to `cli::run` as an iterator. Tests inject the argument vector and
+never read the process. `std::env::args` and `std::env::args_os` are
+deliberately omitted from `clippy.toml`'s `disallowed-methods` (decision D18):
+the `OrthoConfig` derive emitted by `ortho_config` also calls `args_os`, so
+listing it reports the macro expansion rather than a crate call site. Argument
+discipline is held by the single composition-root read and the injected
+iterator, not by a lint expectation or a process-wide lock.
 
 ## Data model and source mapping
 
@@ -264,7 +323,7 @@ path when the failure has a schema location.
 
 ### Schema configuration
 
-`ortho-config` v0.8.0 should own configuration loading for:
+`ortho-config` v0.11.0 should own configuration loading for:
 
 - default schema path,
 - default output format,
@@ -272,17 +331,41 @@ path when the failure has a schema location.
 - diagnostic behaviour such as `fail_fast` and `max_errors`,
 - future schema registry aliases.
 
-The first release should keep precedence conventional:
+The first release keeps precedence conventional, later sources winning:
 
 1. CLI flags
-2. environment variables, if exposed through `ortho-config`
+2. environment variables
 3. configuration file
 4. built-in defaults
 
-The implementation should follow the same layered precedence model and prefer
-derived configuration helpers such as composition and merge layers where they
-keep tests deterministic. See
-[OrthoConfig user's guide](./ortho-config-users-guide.md).
+The implementation composes these layers explicitly with `ortho-config`'s
+declarative API, because its subcommand loaders cannot honour an explicit
+`--config` file and its discovery reads ambient process state. See
+[ADR 002](adrs/adr-0002-explicit-configuration-layer-composition.md) for the
+decision and its rationale.
+
+The configuration keys, their environment variables, and their accepted value
+spellings are:
+
+| Key             | Environment variable                      | Accepted values                 |
+| --------------- | ----------------------------------------- | ------------------------------- |
+| `schema`        | `MDAST_CHECK_CMDS_VALIDATE_SCHEMA`        | A non-empty path other than `-` |
+| `schema_format` | `MDAST_CHECK_CMDS_VALIDATE_SCHEMA_FORMAT` | `json` or `markdoc`             |
+| `format`        | `MDAST_CHECK_CMDS_VALIDATE_FORMAT`        | `human` or `json`               |
+| `fail_fast`     | `MDAST_CHECK_CMDS_VALIDATE_FAIL_FAST`     | `true` or `false`               |
+| `max_errors`    | `MDAST_CHECK_CMDS_VALIDATE_MAX_ERRORS`    | A positive integer              |
+| `quiet`         | `MDAST_CHECK_CMDS_VALIDATE_QUIET`         | `true` or `false`               |
+
+_Table 3: Configuration keys, environment variables, and accepted values._
+
+A file supplies the keys under `[cmds.validate]`; an unknown key, a key in the
+wrong table, and an unknown environment variable with the exact prefix are all
+errors that name the offending file or variable. Value checks are shared by
+every source, so a spelling accepted on the command line is accepted
+everywhere. Implicit file discovery is deferred; a file is read only when
+`--config` names it, and the name `.mdast-check.toml` is reserved for discovery
+when it arrives. `--document` is command-line only, and `.schema = "-"` is
+rejected so `-` only ever means standard input.
 
 ### Stretch goal: Markdoc-native schema mode
 
@@ -305,6 +388,33 @@ because two mappings must both remain readable:
 
 - Markdown authoring syntax to internal schema nodes,
 - compiled schema nodes back to author-facing schema diagnostics.
+
+## Localization
+
+User-facing text is localized through Fluent catalogues selected by the user's
+locale. See
+[ADR 003](adrs/adr-0003-locale-resolution-and-message-catalogues.md) for the
+decision and its rationale.
+
+The locale is resolved from `LC_ALL`, `LC_MESSAGES`, `LANG`, and `LANGUAGE`
+using gettext conventions: the first non-empty of the three precedence
+variables is the effective locale, a C or POSIX locale selects English and
+ignores `LANGUAGE`, and otherwise `LANGUAGE` entries are tried first. A
+language with no catalogue falls back to English. Resolution is total, never
+fails, and never builds a file path from a locale value.
+
+Catalogues live at `locales/<language>/messages.ftl` and are embedded at build
+time. English and Japanese ship in the first release. The crate owns every
+`clap-error-*` text, because `ortho-config`'s bundled defaults are disabled;
+that keeps one source of truth per language and lets any language be selected.
+Identifiers follow `ortho-config`'s scheme: `mdast-check-about`,
+`mdast-check-validate-args-<arg>-help`, `clap-error-<kind>`, and
+`mdast-check-msg-*`. The writing rules, terminology, and translation workflow
+are in the localization documentation set:
+
+- [localization style guide](localization-styleguide.md)
+- [glossary](localization-glossary.md)
+- [translator's guide](translators-guide.md)
 
 ## Validation pipeline
 
@@ -471,10 +581,17 @@ The first release does not need full tracing infrastructure, but it should
 support predictable debugging:
 
 - `RUST_LOG`-controlled debug logs around schema loading and validation stages,
+- an `mdast_check_invocation` tracing span around the run boundary so parsing,
+  configuration resolution, pipeline execution, and reporting share one
+  invocation scope; it captures no arguments, environment values, or
+  configuration contents,
 - optional `--format json` output for editor or CI tooling,
 - snapshot-friendly deterministic ordering of reported errors,
 - no colour or terminal-width dependency in snapshot tests unless explicitly
   normalized.
+
+The crate depends directly on `tracing = "0.1.45"` (D19) only for the field-free
+`mdast_check_invocation` span, because `ortho_config` does not re-export it.
 
 ## Risks and mitigations
 
