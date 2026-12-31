@@ -348,3 +348,10 @@ loads them, and `tests/users_guide_examples.rs` runs each `sh` example against
 the binary in a clean environment. A fence without a marker, an unknown
 language, a duplicate identifier, or an unterminated fence fails the build, so
 a documented example is a contract the implementation must satisfy.
+
+## Mutation testing
+
+`.github/workflows/mutation-testing.yml` runs cargo-mutants daily over what
+changed, and over everything when started by hand, through the shared
+`shared-actions` workflow. It is informational: a surviving mutant points at a
+test gap and blocks nothing.
