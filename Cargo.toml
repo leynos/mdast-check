@@ -90,7 +90,7 @@ missing_crate_level_docs            = "deny"
 [dev-dependencies]
 assert_cmd = "2.2.2"
 cap-std = { version = "4.0.3", features = ["fs_utf8"] }
-googletest = "0.14.4"
+googletest = "0.15.0"
 insta = "1.49.0"
 pretty_assertions = "1.4.1"
 proptest = "1.12.0"
