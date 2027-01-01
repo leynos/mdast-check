@@ -22,14 +22,14 @@ jobs:
         with:
           fetch-depth: 0
       - name: Setup Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/setup-rust@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           install-mold: 'true'
           expect-cache: any
       - name: Install mdtablefix
         # `make check-fmt` runs `mdtablefix --check --git`; 0.6.0 is the
         # first release with `--check` and `--git`.
-        uses: leynos/shared-actions/.github/actions/install-mdtablefix@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-mdtablefix@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           version: "0.6.1"
 
@@ -44,13 +44,13 @@ jobs:
         with:
           globs: '**/*.md'
       - name: Install the Whitaker Dylint suite
-        uses: leynos/shared-actions/.github/actions/install-whitaker@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-whitaker@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
       - name: Set up uv for the YAML lint tools
         uses: astral-sh/setup-uv@7de2e473a0ea5c3b2a3b86fc1e446248e4d499fb
         with:
           enable-cache: false
       - name: Install the YAML lint tools
-        uses: leynos/shared-actions/.github/actions/install-yaml-lint@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/install-yaml-lint@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
       - name: Lint
         run: make lint
       # Coverage here serves the local ratchet and nothing else: the report is
@@ -63,7 +63,7 @@ jobs:
           # measurement, so it takes neither the parallel frontend nor the mold linker.
           # Assigning RUSTFLAGS displaces every `rustflags` table in .cargo/config.toml.
           RUSTFLAGS: -D warnings
-        uses: leynos/shared-actions/.github/actions/generate-coverage@e4193921e37f79a246609f55f0c8eff17a81c23f
+        uses: leynos/shared-actions/.github/actions/generate-coverage@1b303411d7a667fb0e0054bdc97cb19a9ccc15da
         with:
           output-path: lcov.info
           format: lcov
